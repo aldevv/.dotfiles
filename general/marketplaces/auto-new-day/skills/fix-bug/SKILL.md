@@ -458,6 +458,8 @@ Before writing a `Deferred:` block for any item, apply this rule:
 
 When in doubt, do the change. A wrongly-not-deferred simple edit is at worst a small extra diff; a wrongly-deferred simple edit costs the operator's follow-up cycle.
 
+**Work in another repo or a follow-up ticket is the operator's call.** Whether it must land before this change merges or can follow later is never yours to settle, and never call it non-blocking. List it under the report's decisions: what the work is, what users get if this merges without it, and the options.
+
 The `defer reason:` line must read as either "this genuinely needs its own effort because X" (name the concrete blocker) OR, if you cannot articulate that, drop the defer and apply the change instead.
 
 If any item could NOT be addressed, append a "Deferred:" section after the last `---`, formatted the same way but with `fix:` replaced by `defer reason:` and `link:` retained:

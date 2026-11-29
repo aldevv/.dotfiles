@@ -4,6 +4,9 @@ Newest first. One entry per `.claude-plugin/plugin.json` version; the pre-commit
 
 **Rollback:** find the commit that set a version with `git log --oneline -S'"version": "<X>"' -- <plugin>/.claude-plugin/plugin.json`, then `git revert <sha>` (or `git checkout <sha> -- <plugin>/<file>` for one file), bump the version, add an entry here, and reinstall (`claude plugin marketplace update <m> && claude plugin update <p>@<m>`).
 
+## 0.1.32 (2026-11-29)
+- `fix-bug` defer policy now carries the operator-decision rule for work in another repo or a follow-up ticket, which 0.1.31 described but didn't ship.
+
 ## 0.1.31 (2026-11-24)
 - In-review windows no longer draft a top-level re-review ping or a recap of what changed, only thread replies that need a real answer. The in-review body's `Recommended:` line no longer suggests pinging reviewers. The weekly-report step uses a generic ticket-id placeholder.
 - In-review window reports open with a no-context TLDR of what the PR does and what is about to be pushed, and leave out the outside-work section when nothing outside the repo is needed.
