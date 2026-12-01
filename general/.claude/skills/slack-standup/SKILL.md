@@ -27,29 +27,35 @@ Drop:
 
 ## Step 3. Write the bullets
 
-Match the usual standup-thread style. Examples of the target shape:
+Write it the way teammates do in the thread: short casual lines, each starting with a verb, saying what I did and what I'm on now. Examples of the target shape (genericized from real team posts):
 
 ```
-fixed review comments on the billing service PR
-payments: merged the retry PR and moving it to QA
-search: new open PR, fixed comments
-code reviews
+manual tested my local billing changes
+opened a PR for the sync part
+created another ticket for the rest, it needs more decisions
+more code reviews
 ```
 
 ```
-fixing the API docs PRs #125 and #127
-finished load test validation: 9 PASS / 5 FAIL
-2 tickets filed for the failures
+addressed comments on my search PRs and moved two tickets to validation
+fixed the bug QA reported
+currently working on the payments PR, addressing comments
+```
+
+```
+working on the importer
+addressing review comments on the billing and search PRs
+doing code reviews
 ```
 
 Rules:
-- 3 to 6 bullets, one line each. Lead with the project or component name when there is one (`payments:`, `search:`).
-- One bullet per piece of work, not per PR. Group a main PR and its companion config or docs PR together.
-- Say the outcome in plain words: opened a PR, fixed review comments, merged, moved to QA or validation, released, reviewed.
-- Ticket ids and PR numbers only when they help someone find it. No links.
-- Teammate reviews collapse into one bullet (`code reviews`, or `reviewed <name>'s PRs`) and appear only if a review or comment was actually posted.
-- Optional last bullet for what's next or waiting (`#119 and #122 waiting on reviews`). Leave it out when there's nothing.
-- No greeting, no sign-off, no em dashes.
+- **Keep it simple.** A line says what I did, in the words a person would use out loud. No reviewer names, no implementation details, no explanation of what the change does. A short reason is fine only when it's the point (`created another ticket, it needs more decisions`).
+- 2 to 5 lines, one line each, starting with a verb (`fixed`, `opened`, `addressed`, `working on`, `moved`). Name the project in plain words inside the line (`the billing PR`, `my search PRs`), not as a `billing:` prefix.
+- One line per piece of work, not per PR. Group a main PR and its companion config or docs PR together.
+- PR numbers and ticket ids only when they help someone find it. No links.
+- Teammate reviews collapse into one line (`code reviews`, `more code reviews`) and appear only if a review or comment was actually posted.
+- Optional last line for what I'm on now or what's waiting (`currently working on X`, `the other PRs are waiting on reviews`). Leave it out when there's nothing.
+- No greeting, no sign-off, no em dashes, no bullet markers.
 
 ## Step 4. Humanize and print
 

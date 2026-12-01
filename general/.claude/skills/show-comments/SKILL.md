@@ -8,7 +8,7 @@ description: >
   actually gates the merge. Read-only: it never posts, resolves, or dismisses. Triggers on
   "/show-comments", "show comments", "show me all the comments on this PR/MR",
   "list the PR comments", "what comments are on this PR", "any unresolved threads",
-  "who commented on my PR", "did a human comment". Takes an optional PR/MR number or
+  "who commented on my PR", "did a human comment", "any comments i need to answer", "anything pending on my PR". Always re-run live for these; never answer from an earlier pull. Takes an optional PR/MR number or
   URL; with none, uses the PR for the current branch. Preconditions: `gh` + `jq`
   (GitHub) or `glab` (GitLab). To REPLY to a comment use `add-comment`; to run a
   multi-angle review use `pr-code-review`; this skill only displays.

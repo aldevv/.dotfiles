@@ -4,6 +4,13 @@ Newest first. One entry per `.claude-plugin/plugin.json` version; the pre-commit
 
 **Rollback:** find the commit that set a version with `git log --oneline -S'"version": "<X>"' -- <plugin>/.claude-plugin/plugin.json`, then `git revert <sha>` (or `git checkout <sha> -- <plugin>/<file>` for one file), bump the version, add an entry here, and reinstall (`claude plugin marketplace update <m> && claude plugin update <p>@<m>`).
 
+## 0.1.33 (2026-12-01)
+- In-review window reports open with a `Blocking:` line and a `Replies owed:` line (every human reviewer, not just the approver), and the thread table names the reviewer.
+- In-review window reports are now a fixed set of short tables (status, threads, commits, outside-work decisions) with a one or two sentence TLDR and a numbered `Left for me` list; empty sections are left out.
+- The sweep's Step 6 morning report is one short table per section (`item | PR | state | next step | window`), post-merge failures included.
+- The Step 7 in-review description now matches 0.1.31: windows draft thread replies only, never the comment that moves the PR forward.
+- In-review windows re-pull live state with `show-comments` before answering any later question about comments, approvals or merge readiness. A review submitted after the window started was missed when the window answered from its opening snapshot.
+
 ## 0.1.32 (2026-11-29)
 - `fix-bug` defer policy now carries the operator-decision rule for work in another repo or a follow-up ticket, which 0.1.31 described but didn't ship.
 
