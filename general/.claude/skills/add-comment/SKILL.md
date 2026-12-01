@@ -174,7 +174,7 @@ What got cut: the `oauth2.Token.Extra` mechanism note and the `/oauth/userinfo` 
    - The full draft.
    - One claim to check.
    - The files to read.
-   - Output: `VERIFIED` / `FALSE` / `NUANCED` plus 1–3 sentences with line numbers, ≤120 words.
+   - Output: `VERIFIED` / `FALSE` / `NUANCED` plus a short justification with line numbers.
 
    How to split claims: every verb you can grep or read code to check is its own claim. "X goes one-by-one to GetJSON" is one claim. "GetManyJSON exists and works as a drop-in" is another. "the old code was doing this" is a third (check git for pre-PR state).
 

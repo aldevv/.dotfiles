@@ -4,6 +4,9 @@ Newest first. One entry per `.claude-plugin/plugin.json` version; the pre-commit
 
 **Rollback:** find the commit that set a version with `git log --oneline -S'"version": "<X>"' -- <plugin>/.claude-plugin/plugin.json`, then `git revert <sha>` (or `git checkout <sha> -- <plugin>/<file>` for one file), bump the version, add an entry here, and reinstall (`claude plugin marketplace update <m> && claude plugin update <p>@<m>`).
 
+## 0.1.42 (2026-12-01)
+- Reviewers ask the redundancy question: does a new retry/backoff, cache, limiter, or lock duplicate a pinned dependency (review-isolation.md section 1). fix-bug plan review R6 treats a ticket-prescribed mechanism as a hypothesis.
+
 ## 0.1.41 (2026-12-01)
 - Where it stands moves off the status page: the in-review and follow-up windows' claude ends its report with the ✅/⛔ merge line and a Blocked | Unblock table.
 

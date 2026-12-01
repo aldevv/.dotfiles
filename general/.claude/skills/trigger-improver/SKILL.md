@@ -73,7 +73,7 @@ If the trigger has an explicit Skip clause, generate at least two queries that s
 - any whose `should_trigger` flag should flip?
 - any signals from the trigger the eval set doesn't cover?
 
-**2b. HTML viewer (offer explicitly when the eval set exceeds 12 queries OR the user asks for a UI).** Read the skill-creator template at `~/.claude/plugins/cache/claude-plugins-official/skill-creator/unknown/skills/skill-creator/assets/eval_review.html`. Substitute the placeholders (`__EVAL_DATA_PLACEHOLDER__`, `__SKILL_NAME_PLACEHOLDER__` → the trigger's basename, `__SKILL_DESCRIPTION_PLACEHOLDER__` → the trigger block text), and write to the snap-safe path:
+**2b. HTML viewer (offer explicitly when the eval set exceeds 12 queries OR the user asks for a UI).** Read the skill-creator template `eval_review.html` (find it with `find ~/.claude/plugins/cache -path '*skill-creator*' -name eval_review.html`; the cache dir name changes per version). Substitute the placeholders (`__EVAL_DATA_PLACEHOLDER__`, `__SKILL_NAME_PLACEHOLDER__` → the trigger's basename, `__SKILL_DESCRIPTION_PLACEHOLDER__` → the trigger block text), and write to the snap-safe path:
 
 ```
 ~/snap/firefox/common/trigger-eval/trigger_eval_<basename>.html
@@ -87,7 +87,7 @@ Save the finalized eval set; bad eval queries lead to bad triggers. To reduce ph
 
 ## Step 3: Evaluation + iteration loop
 
-Run the bundled harness at `scripts/run_loop.py`. It mirrors skill-creator's `run_loop.py`: stratified 60/40 train/test split, 5 runs per query to smooth noise (was 3; 5 gives 20% per-run granularity so one flip doesn't cross the threshold), up to 5 iterations, Claude proposes a revised block between rounds, winner picked by PR-aware scoring on the held-out test.
+Run the bundled harness at `scripts/run_loop.py`. It mirrors skill-creator's `run_loop.py`: stratified 60/40 train/test split, 5 runs per query (20% per-run granularity, so one flip doesn't cross the threshold), up to 5 iterations, Claude proposes a revised block between rounds, winner picked by PR-aware scoring on the held-out test.
 
 **Mechanism.** Each eval query spawns a `claude -p` subprocess with `cwd` set to a temp project. The temp project's `CLAUDE.md` is the user's REAL CLAUDE.md with the candidate block swapped in (in-memory swap via `swap_block_in_text`), so the trigger competes with every other rule in the file from iteration 1. No discrimination-stub or decoy: optimization happens against the actual load context, not a stripped-down proxy. No "follow the trigger" preamble either; the bullet wording is the only thing steering Claude. The harness watches stream events for a `Read` tool call whose `file_path` resolves to the trigger's target (absolute-path equality, not basename substring). The per-run outcome is `fired`, `no_fire`, or `timed_out`. Timeouts count as `no_fire` for scoring: a timeout on a should-fire query is functionally a miss (Claude never loaded the file), a timeout on a should-NOT-fire query is a correct non-load. Only zero-outcome queries (subprocess crashed before producing any event) are treated as indeterminate. The subprocess runs with `CLAUDECODE` stripped from its env so nesting `claude -p` inside this Claude Code session works.
 

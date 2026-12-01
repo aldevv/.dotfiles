@@ -219,13 +219,13 @@ Once `<RANGE>` is known, single message with these in parallel:
   cat <comments_json> | hunk session comment apply --repo <REPO_ROOT> --stdin && \
   hunk session navigate --repo <REPO_ROOT> --next-comment
   ```
-  The diff-line validator (see Round 3) runs BEFORE this chain on its own line; misaligned comments abort the batch instead of half-attaching. If you split poll and apply across two separate tool calls, you'll regress to the bug where the apply landed zero comments because the session wasn't visible yet in the second subshell.
+  The diff-line validator (see Round 3) runs BEFORE this chain on its own line; misaligned comments abort the batch instead of half-attaching. Applying in a separate tool call can run before the session is visible and attach zero comments yet in the second subshell.
 
 `split-window` auto-switches focus for clients viewing Claude's session. A client attached to a different session, or viewing a different window in Claude's session, is not yanked — they'll see the new pane next time they navigate to Claude's window.
 
 If the diff returns empty, tell the user and stop. The Hunk pane will be empty too; either close it (`tmux kill-pane -t <pane>`) or leave it for the user.
 
-If the poll loop exits without finding the session, tell the user "hunk failed to start" and stop. Do NOT proceed to apply on the assumption "it'll be up by the next tool call" — that's the regression that drops 12 comments silently.
+If the poll loop exits without finding the session, tell the user "hunk failed to start" and stop. Don't apply on the assumption it'll be up by the next call; that drops the comments silently.
 
 ## Round 3 — Apply (or skip)
 

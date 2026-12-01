@@ -11,7 +11,7 @@ Multi-agent SKILL.md review: 5 critique angles in parallel, synthesized into a t
 ## Files
 
 - [`SKILL.md`](SKILL.md) — this file. Workflow, agent angles, concrete techniques.
-- [`references/conventions.md`](references/conventions.md) — distilled rules from `~/CLAUDE.md`'s "Skills" section (portability, composability, frontmatter checklist, standard layout). Backs angle-1 and angle-5.
+- [`references/conventions.md`](references/conventions.md) — distilled rules from `~/.claude/lazy/skills.md` (portability, composability, frontmatter checklist, standard layout). Backs angle-1 and angle-5.
 - [`references/avoid.md`](references/avoid.md) — Bad → Better antipatterns for SKILL.md content (bloated descriptions that don't disambiguate, steps that rely on author-only context, helpers that should be skills, etc.). Read during step 5 when applying changes.
 
 ## Table of contents
@@ -50,7 +50,7 @@ Multi-agent SKILL.md review: 5 critique angles in parallel, synthesized into a t
 - Read alongside it, only what's needed:
   - Sibling files in the skill folder: `references/*.md`, `scripts/*` (any). Detail in the body should match what these files actually contain.
   - Other skills in the same parent — `ls ~/.claude/skills/` for installed user-level skills, and (on the author's machine) `ls ~/.dotfiles/general/.claude/skills/` for the dotfiles source. Both are listed because the stowed location is the canonical install and the dotfiles location is the editable source; checking either alone misses skills the other has. Cross-check sibling-skill descriptions to spot trigger collisions.
-  - `references/conventions.md` first (hand-distilled cache of `~/CLAUDE.md`'s Skills section). Only re-read `~/CLAUDE.md` itself when you suspect the cache is stale — e.g. the user mentions a new convention in the conversation, or the cache references a rule that no longer reads as load-bearing in `~/CLAUDE.md`.
+  - `references/conventions.md` first (hand-distilled cache of `~/.claude/lazy/skills.md`). Only re-read `~/.claude/lazy/skills.md` itself when you suspect the cache is stale — e.g. the user mentions a new convention in the conversation, or the cache references a rule that no longer reads as load-bearing in `~/CLAUDE.md`.
   - Any `lib/` or helper scripts the skill claims to use, to verify they exist and match the body's description.
 
 ### 2. Spawn all 5 agents in parallel
@@ -74,7 +74,7 @@ Every prompt must include:
 - **Lens owned**: one of the five.
 - **Lenses NOT owned**: list the other four explicitly. Tell the agent to defer those to other reviewers.
 - **Citations**: every concrete claim references `SKILL.md:N` (or other file:line in the skill folder).
-- **Length**: under 250 words.
+- **Length**: findings and evidence only.
 - **Form**: bullets, with replacement text where they'd reword something.
 - **Model**: `sonnet` — analysis, not heavy reasoning.
 

@@ -7,7 +7,6 @@
 - `/loop`, `/daemon`, or `/citadel:do continue` started the work
 
 Keep iterating in the same response until exactly one of:
-- Context budget tightens to within ~15% of the cap
 - A circuit breaker fires (3+ consecutive failures on the same approach, fundamental architectural conflict, gate stays red across two fix cycles)
 - The user interrupts
 

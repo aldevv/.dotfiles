@@ -13,10 +13,10 @@ increment from there.
 
 ### Replies — agreeing or already done
 
-- done. (×220)
+- done. (×224)
 - good catch, will fix. (×1)
 - fixed. (×12)
-- done (×16)
+- done (×19)
 - fixed. same `resolveOrderAndItemNames` path on refund. (×1)
 - fixed. uses escapeQueryValue now. (×1)
 - fixed. `resolveOrderAndItemNames` does an api lookup by `OrderID`, no `DisplayName` dependency. (×1)
@@ -101,6 +101,10 @@ increment from there.
 - agreed, opened <link> for the field + mapping. it's a draft until the release with the flag is out. (×1)
 - nice, that matches. still asking the customer to run the query first. (×1)
 - done, put the warning in the checkbox label. (×1)
+- went with the first one. with `<flag>` on, only active items count toward the last one now, so removing the last visible one clears access and the inactive one stays assigned. flag off works like before. (×1)
+- you're right, dropped the loop and the jitter. now it just returns the retryable code on the conflict and the sdk retries it. (×1)
+- went with your second option, dropped the sleep. the conflict just returns the retryable code now and the sdk re-run re-reads state. (×1)
+- the jitter's gone now, so the guard went with it. (×1)
 
 ### Replies — pushback
 
@@ -272,6 +276,7 @@ increment from there.
 - nothing was failing, the <thing> just wasnt listed. switched to `<Constructor>()`. (×1)
 - the api takes it and the object stays `<Active>`, so grant now runs `<validateTarget>` and the account check on the target too and returns `InvalidArgument`. (×1)
 - not confirmed live yet, we'll ask the customer to run that query before turning it on. flag is off by default. (×1)
+- noted, whoever merges second fixes the constructor call in the test helper. (×1)
 
 ### Ticket status updates
 

@@ -122,7 +122,7 @@ If `~/CLAUDE-machines.md` is missing or a dangling symlink:
 ## CRITICAL: Editing this file
 **Before adding any rule, command, or note to this file, grep the whole file for the topic first.** Past sessions have introduced duplicates by adding a new entry without checking what was already documented. If a section already covers it, edit that section in place. Never create a parallel copy. When a rule must be visible from multiple contexts, link with `See ## Section Name` rather than copying.
 
-**When the user asks to add a rule that's already documented, promote the existing rule** instead of re-adding it: mark it `## CRITICAL:` if it isn't, swap soft verbs (`should`, `prefer`) for hard ones (`NEVER`, `MUST`), append the concrete example the user just brought up, and move the section higher if buried.
+**When the user asks to add a rule that's already documented, promote the existing rule** instead of re-adding it: make it more specific, append the concrete example the user just brought up, add the reason if it's missing, and move the section higher if buried.
 
 ## Paths and shortcuts
 

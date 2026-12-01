@@ -80,8 +80,8 @@ Read exports, immediate callers, shared utilities first. Ask if unsure why exist
 ## Rule 8 - Tests verify intent, not just behavior
 Tests encode WHY behavior matters, not just WHAT. A test that can't fail when business logic changes is wrong.
 
-## Rule 9 - Checkpoint after every significant step
-Summarize what was done, what's verified, what's left. Don't continue from a state you can't describe.
+## Rule 9 - Know where you are
+Before moving on, be able to say what's done, what's verified, and what's left. Don't continue from a state you can't describe.
 
 ## Rule 10 - Match the codebase's conventions
 Conformance > taste inside the codebase. Surface a harmful convention; don't fork silently.

@@ -84,7 +84,7 @@ Every prompt must include:
 - **Lens owned**: one of the five.
 - **Lenses NOT owned**: list the other four explicitly. Tell the agent to defer those to other reviewers.
 - **Citations**: every concrete claim references `README.md:N` (or other file:line).
-- **Length**: under 250 words (300 for angle 5).
+- **Length**: findings and evidence only.
 - **Form**: bullets, with replacement text where they'd reword something.
 - **Model**: `sonnet` — analysis, not heavy reasoning. Keeps cost reasonable.
 

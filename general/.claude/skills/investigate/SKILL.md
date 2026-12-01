@@ -282,7 +282,7 @@ After the verdict line, add the rest of the report:
    - Simple factual answer (a field name, a boolean, a URL): one line.
    - Moderately complex (several related facts): a short bulleted list, no more than 5 bullets.
    - Complex (multiple layers, caveats, version differences): a short prose paragraph plus
-     a caveats sub-section. Still aim for under 150 words total.
+     a caveats sub-section. Keep it to what a skimming reader needs.
 
    **Every claim (or sub-claim if the answer is multi-part) gets an evidence level in parentheses immediately after it**, e.g. "POST body is a JSON array (cited)" or "last-Owner deletion returns 400 (inferred)". The headline evidence (top-of-report) is the weakest per-claim level — never average. If the user can only act on one sentence, they need to see the weakest link.
 
