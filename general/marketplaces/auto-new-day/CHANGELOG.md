@@ -4,6 +4,9 @@ Newest first. One entry per `.claude-plugin/plugin.json` version; the pre-commit
 
 **Rollback:** find the commit that set a version with `git log --oneline -S'"version": "<X>"' -- <plugin>/.claude-plugin/plugin.json`, then `git revert <sha>` (or `git checkout <sha> -- <plugin>/<file>` for one file), bump the version, add an entry here, and reinstall (`claude plugin marketplace update <m> && claude plugin update <p>@<m>`).
 
+## 0.1.37 (2026-12-01)
+- `# Where it stands` is a three-row table (Blocked, Unblock, Can merge), not lines.
+
 ## 0.1.36 (2026-12-01)
 - Status window pages open with a three-line `# Where it stands`: Blocked, Unblock (action + owner), Can merge. The window's claude keeps it current.
 
