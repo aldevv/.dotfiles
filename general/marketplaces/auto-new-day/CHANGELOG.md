@@ -4,6 +4,9 @@ Newest first. One entry per `.claude-plugin/plugin.json` version; the pre-commit
 
 **Rollback:** find the commit that set a version with `git log --oneline -S'"version": "<X>"' -- <plugin>/.claude-plugin/plugin.json`, then `git revert <sha>` (or `git checkout <sha> -- <plugin>/<file>` for one file), bump the version, add an entry here, and reinstall (`claude plugin marketplace update <m> && claude plugin update <p>@<m>`).
 
+## 0.1.34 (2026-12-01)
+- In-review and follow-up status windows: the page is now the body file itself, shaped as a run-and-verify section, a `## Status` part, then `---` and the ticket title + full description. It opens in nvim (auto-reloads) when present, `less` otherwise, and the window's claude keeps the run-and-verify section current.
+
 ## 0.1.33 (2026-12-01)
 - In-review window reports open with a `Blocking:` line and a `Replies owed:` line (every human reviewer, not just the approver), and the thread table names the reviewer.
 - In-review window reports are now a fixed set of short tables (status, threads, commits, outside-work decisions) with a one or two sentence TLDR and a numbered `Left for me` list; empty sections are left out.
