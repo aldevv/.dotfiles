@@ -4,6 +4,9 @@ Newest first. One entry per `.claude-plugin/plugin.json` version; the pre-commit
 
 **Rollback:** find the commit that set a version with `git log --oneline -S'"version": "<X>"' -- <plugin>/.claude-plugin/plugin.json`, then `git revert <sha>` (or `git checkout <sha> -- <plugin>/<file>` for one file), bump the version, add an entry here, and reinstall (`claude plugin marketplace update <m> && claude plugin update <p>@<m>`).
 
+## 0.1.35 (2026-12-01)
+- Status windows: the status table and `Recommended:` line are off the page. They move to a `<item>.status.md` sidecar the window's claude (and the repeat follow-up check) reads; the page is only run-and-verify, `---`, then the ticket.
+
 ## 0.1.34 (2026-12-01)
 - In-review and follow-up status windows: the page is now the body file itself, shaped as a run-and-verify section, a `## Status` part, then `---` and the ticket title + full description. It opens in nvim (auto-reloads) when present, `less` otherwise, and the window's claude keeps the run-and-verify section current.
 
