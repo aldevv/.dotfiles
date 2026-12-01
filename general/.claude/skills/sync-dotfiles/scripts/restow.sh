@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Restow one dotfiles package, then make sure every newly-added file is linked.
+#
+# Usage: git diff ... --name-only --diff-filter=A | grep "^<pkg>/" | restow.sh <pkg>
+#
+# Stow refuses to touch links it didn't create ("existing target is not owned
+# by stow") and aborts the whole package. Links that already resolve to the
+# package's own file are safe to drop and let stow recreate, so they are
+# replaced automatically. Real files and links pointing anywhere else are left
+# alone and reported.
+
+set -uo pipefail
+
+pkg=$1
+dotfiles="$HOME/.dotfiles"
+export $(grep -v '^#' ~/.machine_metadata | xargs)
+
+case "$pkg" in
+steamdeck) [ "$id" != "steamdeck" ] && { echo "skip $pkg restow (machine id=$id, not steamdeck)"; exit 0; } ;;
+esac
+
+cd "$dotfiles" || exit 1
+
+stow -n -R "$pkg" 2>&1 | sed -n 's/^  \* existing target is not owned by stow: //p' | while IFS= read -r rel; do
+	dest="$HOME/$rel"
+	if [ -L "$dest" ] && [ "$(readlink -f "$dest")" = "$(readlink -f "$dotfiles/$pkg/$rel")" ]; then
+		rm "$dest"
+		echo "replaced unowned link $rel"
+	else
+		echo "conflict left alone: $rel"
+	fi
+done
+
+stow -R "$pkg" 2>&1 | grep -v '^BUG in find_stowed_path' || true
+
+while IFS= read -r src; do
+	rel=${src#"${pkg}"/}
+	dest="$HOME/$rel"
+	expected="$dotfiles/$src"
+	# -e (not -L): with directory folding, $dest is a regular file reached
+	# through a folded parent; rm on it would delete the package's real file.
+	if [ -e "$dest" ] && [ "$(readlink -f "$dest")" = "$(readlink -f "$expected")" ]; then
+		continue
+	fi
+	rm -rf "$dest"
+	mkdir -p "$(dirname "$dest")"
+	ln -sfn "$expected" "$dest"
+	echo "manually linked $rel"
+done

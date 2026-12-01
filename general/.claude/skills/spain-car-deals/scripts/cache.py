@@ -40,16 +40,25 @@ EMOJI = {"new": "\U0001F195", "price_drop": "\U0001F4C9", "price_up": "\U0001F4C
 
 
 def same_car_elsewhere(card, cache):
+    # cross-post = same km, close year, same make and same price; km alone matched unrelated cars and
+    # financed-vs-cash prices across sites showed up as fake price drops
     km = card.get("km")
     if not km:
         return None
-    return next((r for r in cache.values() if r.get("km") == km and is_close_year(r.get("year"), card.get("year"))), None)
+    return next((r for r in cache.values() if r.get("km") == km and r.get("price") == card.get("price")
+                 and is_close_year(r.get("year"), card.get("year")) and same_make(r, card)), None)
+
+
+def same_make(a, b):
+    ma, mb = (str(x.get("model") or "").split()[:1] for x in (a, b))
+    return not ma or not mb or ma[0].lower() == mb[0].lower()
 
 
 def is_close_year(a, b):
     if not a or not b:
         return True
-    return abs(int(a) - int(b)) <= 1
+    # earlier runs stored years as "YYYY-MM" strings
+    return abs(int(str(a)[:4]) - int(str(b)[:4])) <= 1
 
 
 def status_of(card, cached):
@@ -114,6 +123,9 @@ def selftest():
         # same car cross-posted on another site keeps its history instead of looking new
         assert tag({"url": "other-site", "price": 100, "km": 5}, cache)["status"] == "unchanged"
         assert tag({"url": "other-site", "price": 100, "km": 5, "year": 2021}, cache)["status"] == "unchanged"
+        assert tag({"url": "other-site", "price": 90, "km": 5}, cache)["status"] == "new"
+        assert tag({"url": "other-site", "price": 100, "km": 5, "model": "Kia Sportage"}, {"a": {**cache["a"], "model": "Toyota C-HR"}})["status"] == "new"
+        assert is_close_year("2021-07", 2022) and not is_close_year("2019-01", 2022)
     print("selftest ok")
 
 
