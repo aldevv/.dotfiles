@@ -168,7 +168,7 @@ fi
 STATUS_SIDE="${BODY_FILE%.body.md}.status.md"
 READ_SIDE=""
 [ -f "$STATUS_SIDE" ] && READ_SIDE=" The sweep status table and recommended actions are in $STATUS_SIDE."
-VERIFY_NOTE="$READ_SIDE Keep the run-and-verify page at $BODY_FILE current: whenever you commit or verify something, rewrite its Where it stands table (three rows: Blocked, Unblock, Can merge) and its How to run and verify section (where, setup, the exact commands with an expect line holding what you actually saw, how to see the old behavior on the base commit, what is not verified and why) and leave everything from the --- line down untouched."
+VERIFY_NOTE="$READ_SIDE Keep the run-and-verify page at $BODY_FILE current: whenever you commit or verify something, rewrite its Where it stands table (header row Blocked, Unblock, Can merge, one data row) and its How to run and verify section (where, setup, the exact commands with an expect line holding what you actually saw, how to see the old behavior on the base commit, what is not verified and why) and leave everything from the --- line down untouched."
 
 # Left pane command.
 if [ "$STATUS" = "merged" ]; then
