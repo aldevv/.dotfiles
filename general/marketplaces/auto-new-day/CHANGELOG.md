@@ -4,6 +4,9 @@ Newest first. One entry per `.claude-plugin/plugin.json` version; the pre-commit
 
 **Rollback:** find the commit that set a version with `git log --oneline -S'"version": "<X>"' -- <plugin>/.claude-plugin/plugin.json`, then `git revert <sha>` (or `git checkout <sha> -- <plugin>/<file>` for one file), bump the version, add an entry here, and reinstall (`claude plugin marketplace update <m> && claude plugin update <p>@<m>`).
 
+## 0.1.40 (2026-12-01)
+- `# Where it stands` cells stay under ~30 characters: a wider row wrapped mid-table in a narrow nvim pane.
+
 ## 0.1.39 (2026-12-01)
 - `# Where it stands`: a ✅/⛔ Can merge line above a Blocked | Unblock table.
 
