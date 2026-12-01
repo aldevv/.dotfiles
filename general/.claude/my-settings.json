@@ -58,6 +58,15 @@
             "command": "$HOME/.claude/hooks/slack-write-block.sh"
           }
         ]
+      },
+      {
+        "matcher": "^(Bash|Read|Write|Edit|NotebookEdit|mcp__.*)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "test -x \"$HOME/.claude/hooks/pay-guard.sh\" && exec \"$HOME/.claude/hooks/pay-guard.sh\"; exit 0"
+          }
+        ]
       }
     ],
     "PreCompact": [
@@ -98,6 +107,15 @@
           {
             "type": "command",
             "command": "$HOME/.claude/hooks/lazy-track-read.sh"
+          }
+        ]
+      },
+      {
+        "matcher": "^mcp__.*browser_.*$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "test -x \"$HOME/.claude/hooks/pay-guard.sh\" && exec \"$HOME/.claude/hooks/pay-guard.sh\"; exit 0"
           }
         ]
       }

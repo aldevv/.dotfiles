@@ -108,6 +108,12 @@ The `~/.claude/lazy/code/` folder has three files; load each only when its own t
   - the user says "pnogui", "playwright no gui", "headless playwright", "agent mode" for the browser, or complains the browser window takes focus
   - about to call any `mcp__plugin_playwright_playwright__*` browser tool, or write/run a Playwright script from Bash
 
+- [`~/.claude/lazy/personal.md`](.claude/lazy/personal.md) (private, from the personal submodule; absent on machines without it). **Read when** any of:
+  - the user mentions their house, apartment, storage apartment, rent, building fee ("administración"), landlord, real-estate agent, or a monthly bill
+  - running `pay-bill`, `pay-approval`, `storage-apartment`, or any skill that pays something
+  - a `pay-guard` hook block appears
+  - the user asks which of their personal email accounts, bank account, or ntfy topic something goes to
+
 ## CRITICAL: Editing a `~/work` repo from a foreign cwd
 The lazy-scan hook only walks ancestors of the current cwd, so when a session started elsewhere (e.g. a `~/worktrees/` checkout) sends you to edit files under `~/work/**`, that tree's `CLAUDE.md` lazy index never enters context and its triggers never fire. Before the first Write/Edit under `~/work/**`, read `~/work/CLAUDE.md` and load any lazy file in its "Detail files" index whose Read-when matches the task. Skipping this once reintroduced a bug a documented convention there explicitly warns against.
 
