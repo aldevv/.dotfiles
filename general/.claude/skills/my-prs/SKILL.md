@@ -61,7 +61,8 @@ gh pr view "<pr-url>" --json state,mergedAt,mergedBy,reviewDecision,mergeStateSt
     mergedBy: (.mergedBy.login // null),
     decision: .reviewDecision,
     mergeState: .mergeStateStatus,
-    approvers: [ .reviews[] ]
+    approvers: [ .reviews[]
+        | select(.author.login | test("\\[bot\\]$|^github-actions$|^dependabot|^renovate|^coderabbitai|^copilot") | not) ]
       | group_by(.author.login)
       | map(
           (map(select(.state != "COMMENTED")) | sort_by(.submittedAt) | last) as $latest
@@ -71,7 +72,7 @@ gh pr view "<pr-url>" --json state,mergedAt,mergedBy,reviewDecision,mergeStateSt
   }'
 ```
 - `merged` -> the Merged column (`state == "MERGED"`).
-- `approvers` -> the logins whose effective review is `APPROVED`. **Ignore `COMMENTED` reviews when deciding**: on GitHub a plain comment left after an approval does NOT revoke it, only a later `CHANGES_REQUESTED` or `DISMISSED` does. So take each author's most recent review that isn't `COMMENTED`; they approve only if that one is `APPROVED`. Empty list -> not approved. (`reviewDecision` is often empty on repos without required-review rules, so don't rely on it for the approver list, only for the `changes requested` label.)
+- `approvers` -> the logins whose effective review is `APPROVED`. **Ignore `COMMENTED` reviews when deciding**: on GitHub a plain comment left after an approval does NOT revoke it, only a later `CHANGES_REQUESTED` or `DISMISSED` does. So take each author's most recent review that isn't `COMMENTED`; they approve only if that one is `APPROVED`. Empty list -> not approved. **Bot approvals never count**: the `select` above drops review bots (`github-actions`, `*[bot]`, dependabot, renovate, coderabbit, copilot), so a PR approved only by a bot shows as not approved, and `reviewDecision == APPROVED` from a bot alone is ignored too. Never name a bot as an approver anywhere in the output. (`reviewDecision` is often empty on repos without required-review rules, so don't rely on it for the approver list, only for the `changes requested` label.)
 - Keep `decision` (`APPROVED` / `CHANGES_REQUESTED` / empty) and `mergeState` for the summary line.
 - Under an `auto-new-day` `AUTO-*` session a write-shim can block even read `gh`; prefix with `AUTO_NEW_DAY_APPROVED=1` and drop the first stderr banner line if present. A normal session needs no prefix.
 - If a `gh` call fails (deleted PR, auth), don't crash the whole run: mark that row `PR state: unavailable (<reason>)` and continue.
@@ -96,6 +97,7 @@ One row per PR (or per PR-less ticket), grouped so a ticket's rows sit together.
 - `Title`: short, truncate to ~50 chars.
 - `PR`: `[repo#N](pr-url)`, or `(none yet)`.
 - `Merged`: `yes` when merged, `no` when not (or `unavailable` on a failed lookup).
+- **Merged PRs show no approval.** When `Merged` is `yes`, render `Approved` and `Approved by` as `-` and skip the approved-with-an-ask check: approval of an already-merged PR is noise and reads as if the open work were approved. Merged rows never count toward "approved" in the summary line.
 - `Approved`: `✅` when the approver list is non-empty, else `no`. When `reviewDecision == CHANGES_REQUESTED`, show `changes requested` instead of a bare `no`. When the approved-with-an-ask check (Step 4) found the approver left a request at/after approving, show `✅ (check: <approver> asked for more)` so an approval that is not actually merge-ready stands out.
 - `Approved by`: comma-separated approver logins (with the `(non-approver)` tag from Step 4 when applicable), or `-`.
 - `Handled in`: the live `auto-new-day` tmux window working on this ticket, as `<session>:<window>` (e.g. `AUTO-inreview:CXH-1234-repo`, `AUTO-followup:...`), or `-` when none. Look it up once with `tmux list-windows -a -F '#S:#W'` and match a window in an `AUTO-*` session (not an archived `AUTO-*-<weekday>` one) whose name starts with the ticket id. Add a short role tag after it: `(worker)` for a dispatched child, `(status)` for a status-only window, `(followup)` for `AUTO-followup`. Tell worker from status by the day's plan: a window listed in `$AUTO_NEW_DAY_STATE_DIR/dates/<today>-create.md` is a worker, any other `AUTO-inreview` window is a status window. No tmux or no match -> `-`.

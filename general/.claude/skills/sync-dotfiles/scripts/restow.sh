@@ -21,17 +21,28 @@ esac
 
 cd "$dotfiles" || exit 1
 
-stow -n -R "$pkg" 2>&1 | sed -n 's/^  \* existing target is not owned by stow: //p' | while IFS= read -r rel; do
+removed=()
+while IFS= read -r rel; do
 	dest="$HOME/$rel"
 	if [ -L "$dest" ] && [ "$(readlink -f "$dest")" = "$(readlink -f "$dotfiles/$pkg/$rel")" ]; then
 		rm "$dest"
+		removed+=("$rel")
 		echo "replaced unowned link $rel"
 	else
 		echo "conflict left alone: $rel"
 	fi
-done
+done < <(stow -n -R "$pkg" 2>&1 | sed -n 's/^  \* existing target is not owned by stow: //p')
 
 stow -R "$pkg" 2>&1 | grep -v '^BUG in find_stowed_path' || true
+
+# Stow aborts the whole package on any other conflict, so put back every link
+# removed above that it didn't recreate.
+for rel in "${removed[@]}"; do
+	dest="$HOME/$rel"
+	[ -e "$dest" ] || [ -L "$dest" ] && continue
+	ln -s "$dotfiles/$pkg/$rel" "$dest"
+	echo "restored link $rel (stow did not recreate it)"
+done
 
 while IFS= read -r src; do
 	rel=${src#"${pkg}"/}
