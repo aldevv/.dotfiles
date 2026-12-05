@@ -225,4 +225,6 @@ else
 fi
 tmux select-pane -t "$MAIN_PANE" 2>/dev/null || true
 
+"$SCRIPTS_DIR/pr-age-tag.sh" "=$SESSION:=$WINDOW"
+
 echo "rtm-window: $STATUS $SESSION:$WINDOW"

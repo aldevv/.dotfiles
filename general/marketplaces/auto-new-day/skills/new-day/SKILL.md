@@ -127,6 +127,12 @@ The sweep fires headless; a single `gh` blip must not crash it. Every `gh` call 
 
 If a sweep already ran today (`dates/<TODAY>-create.md` exists AND `state.json.lastSweepAt` is today), or an explicit `--date` was given, do NOT redo discovery. Parse the per-day create.md and re-spawn any windows missing from their tmux session via `${SCRIPTS}/tmux-dispatch.sh`. No `gh`, no state writes. This is the same machinery date-replay uses; see the create.md format below (`## AUTO-<rank>-<bucket>` → `### Window: <name>` → a `#### bootstrap` block + a `#### claude invocation` line).
 
+A same-day re-run (not `--date` / `--resume`) also restores the windows create.md does not hold, so every own open PR still has a window (Step 7 item 1):
+- A worker whose item already has `dispatch/<ITEM>.done.json` is NOT re-spawned (that would redo finished work). Open an in-review status window for it instead.
+- Re-list the operator's own In-Review tickets live from the ticket source, one read query, so a ticket that reached In Review after the morning sweep is included. Every one with no window in `AUTO-inreview` gets a status window via `rtm-window.sh --status inreview`. Reuse today's `inreview-<ITEM>.body.md` when it exists. Otherwise write one in the Step 7 page shape.
+- Re-open each `AUTO-followup` window from today's `followup-<ITEM>.body.md` that is missing.
+- List each restored window in the report. A worker it skipped because of `done.json` gets a row too.
+
 ## Step 0.7. Pre-sweep cleanup
 
 `${SCRIPTS}/gc-stale-windows.sh` closes every `AUTO-*` window created before today, so the sweep never stacks more than one day of windows. Before killing each one, it appends the window plus every Claude conversation in it (session id, cwd, transcript path, `claude --resume` command) to `$STATE_DIR/closed-windows.md`. It keeps a window whose Claude is still busy, and the sweep's own session (best-effort, always exits 0). Mention the closed count and the log path in the Step 6 report's `warnings:` block.

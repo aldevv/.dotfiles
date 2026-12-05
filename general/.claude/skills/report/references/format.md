@@ -108,9 +108,13 @@ summary, then the decision — operator preference):
    reviewer comment it declined or reshaped, a scope cut, a design choice between approaches, a rule
    conflict, a deferral). This replaces asking: the operator reads the calls here after the run.
    One table, one row per decision, most consequential first:
-   `Decision | Alternative rejected | Evidence | Why`. Evidence is the level from
+   `Decision | Alternative rejected | Evidence | Why | Reason`. Evidence is the level from
    `~/.claude/rules/review.md` (`reproduced` / `cited` / `traced` / ...); Why is one clause naming
-   the source (measurement, doc, ticket quote, rule). Below the table, a `Needs you:` line listing
+   the source (measurement, doc, ticket quote, rule). Reason says who asked for the change, with a
+   link to the comment and a short verbatim quote: `<login> ([comment](<url>)) requested it: "<quote>"`
+   (bots too, e.g. `github-actions[bot] ([comment](<url>)) requested it: "spec is stale"`). When
+   nobody asked, write `nobody asked: <what surfaced it>` (e.g. `nobody asked: own reviewer agent`)
+   so unrequested scope is visible before a push. Below the table, a `Needs you:` line listing
    only what truly needs the operator per the calling skill's blocking criteria, each with the
    default already applied and a recommended answer (`Needs you: none` when nothing does). Omit the
    section when no fork came up.

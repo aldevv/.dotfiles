@@ -81,6 +81,11 @@ The `~/.claude/lazy/code/` folder has three files; load each only when its own t
   - editing `~/.config/rclone/rclone.conf`, or the `rcmg` / other `rc*` rclone aliases in `~/.config/zsh/.aliases`
   - the user names a remote (`alejandrobernal.fx-google-drive`, `unal-google-drive`) or hits an rclone auth error (`invalid_grant`, token expired) needing a reconnect
 
+- [`~/.claude/lazy/tray-icons.md`](.claude/lazy/tray-icons.md). **Read when** any of:
+  - editing or restarting `prs-status-tray`, `notify-tray.py`, or `notification-tray`, or any other pystray / GTK StatusIcon script
+  - the user mentions tray / taskbar / trayer icons, "the bubble", "the circle", or an icon's color or right-click menu
+  - running `pkill` against a tray process
+
 - [`~/.claude/lazy/dotfiles-encryption.md`](.claude/lazy/dotfiles-encryption.md). **Read when** any of:
   - running `git secret`, `dotpass`, `dotpassfile`, or `dotpassrm`, or about to commit / push a `*.scr` file
   - a plaintext secret under `~/.dotfiles/personal` changed (e.g. `.config/rclone/rclone.conf`, `.local/share/.pass/*`) and needs re-encrypting and pushing
