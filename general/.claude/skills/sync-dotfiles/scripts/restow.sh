@@ -16,6 +16,7 @@ dotfiles="$HOME/.dotfiles"
 export $(grep -v '^#' ~/.machine_metadata | xargs)
 
 case "$pkg" in
+skills) echo "skip $pkg: on-demand skills, never stowed"; exit 0 ;;
 steamdeck) [ "$id" != "steamdeck" ] && { echo "skip $pkg restow (machine id=$id, not steamdeck)"; exit 0; } ;;
 esac
 

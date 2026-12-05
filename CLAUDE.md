@@ -12,6 +12,7 @@ GNU Stow-managed dotfiles. Each top-level **directory** is a stow package whose 
 - `epic` — Epic-specific config
 - `wiki` — wiki package
 - `xprofile`, `minimal-xprofile` — alternate `.xprofile` setups (stow only one)
+- `skills/`: NOT a stow package, rarely needed skills kept out of `~/.claude/skills` so they don't load every session. Callers read `skills/<name>/SKILL.md` and run its scripts from there; link one with `ln -s ~/.dotfiles/skills/<name> ~/.claude/skills/` only if needed as a real skill. Never `stow skills` (`sync-dotfiles` restow skips it).
 
 ## Stow workflow
 
