@@ -275,6 +275,7 @@ increment from there.
 - the fallback has a test now. still no <vendor> creds in ci, so i added fake-<vendor> tests that run list, grants, grant/revoke, create and delete through the real client. (×1)
 - decided it in `<function>`: a <parent> 404 re-checks the <item>. both gone stays `NotFound`, <item> still there fails the sync with `Internal`. <link> (×1)
 - nothing was failing, the <thing> just wasnt listed. switched to `<Constructor>()`. (×1)
+- pushed <sha>. it still goes through `orders` first so it matches the other lookups, then takes the last hop from `payments.source_id` like you suggested: <sql snippet>. change tracking on `payments` is back too. every prod key resolves, no duplicate rows (×1)
 - the api takes it and the object stays `<Active>`, so grant now runs `<validateTarget>` and the account check on the target too and returns `InvalidArgument`. (×1)
 - not confirmed live yet, we'll ask the customer to run that query before turning it on. flag is off by default. (×1)
 - noted, whoever merges second fixes the constructor call in the test helper. (×1)
