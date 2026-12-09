@@ -1,6 +1,6 @@
 # Dispatch closing contract — context pager pane + closing report
 
-Single source of truth for the two end-of-run behaviors every auto-new-day-dispatched skill owes the operator: a **context pager pane** and a **closing report block**. Symlinked into each dispatched skill's `references/` dir (same as `dispatch-resume.md`). The auto-new-day dispatch sends a bare slash (`/<skill> <url>`); the skill self-applies everything here from the `$AUTO_NEW_DAY_*` env, so nothing is injected into the tmux window.
+Single source of truth for the two end-of-run behaviors every auto-new-day-dispatched skill owes the operator: a **context pager pane** and a **closing report block**. The engine's generic skills read this copy; a domain pack may keep its own extended copy. The auto-new-day dispatch sends a bare slash (`/<skill> <url>`); the skill self-applies everything here from the `$AUTO_NEW_DAY_*` env, so nothing is injected into the tmux window.
 
 ## When this runs
 

@@ -4,6 +4,11 @@ Newest first. One entry per `.claude-plugin/plugin.json` version; the pre-commit
 
 **Rollback:** find the commit that set a version with `git log --oneline -S'"version": "<X>"' -- <plugin>/.claude-plugin/plugin.json`, then `git revert <sha>` (or `git checkout <sha> -- <plugin>/<file>` for one file), bump the version, add an entry here, and reinstall (`claude plugin marketplace update <m> && claude plugin update <p>@<m>`).
 
+## 0.1.45 (2026-12-09)
+- `dispatch-done.sh write --started-at <iso>` records `startedAt`, so a later recheck can use the run's start as its cutoff.
+- dispatch-resume: the snippet reads the sweep's `AUTO_NEW_DAY_FORCE`, skips the fast-path for `--recheck` in the same Step 0, and passes `STARTED_AT` to the manifest write.
+- dispatch-closing: drop the false "symlinked" claim; domain packs may keep their own copy.
+
 ## 0.1.44 (2026-12-09)
 - review-isolation: reviewers and validators get an operational kit (env/credential recipe paths, login flows, tenant hosts, run commands, log tool) but still no implementation context. Test: does the line change what the agent concludes? Then leave it out.
 
