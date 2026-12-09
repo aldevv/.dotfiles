@@ -324,7 +324,7 @@ The readout is two labeled lines at minimum, after the notes summary:
 - **Recommended action:** the single next step, in plain words (e.g. `push + open non-draft MR (closes: TICKET)`, `fix the anchor on file:line first`, `nothing — merge as-is`).
 - **Ready to push:** an honest yes/no assessment with the reason. Say **yes** ONLY if the change was verified end-to-end (ran it and observed the new behavior) per the git rules. Otherwise say **no** and name what's unverified and how to verify it (e.g. `no — Helm values pin can't render locally; CV deploy showing the new tag healthy is the proof`). Never claim "ready to push" on static checks alone.
 
-Optional third line when it helps: **Blocker:** the one thing standing between "no" and "yes" on ready-to-push. Keep the whole readout to 2-4 lines; it's a stand-up update, not a report.
+Then `## ⚠️ Pending` (optional follow-ups) and `## 🛑 Blockers` (what stands between this and done), shape in `references/format.md` → Variant B item 6a, `- none` when empty. Keep the readout short; it's a stand-up update, not a report.
 
 ## Written report on disk — REQUIRED in every path
 

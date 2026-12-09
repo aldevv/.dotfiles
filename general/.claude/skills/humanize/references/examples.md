@@ -13,7 +13,7 @@ increment from there.
 
 ### Replies — agreeing or already done
 
-- done. (×227)
+- done. (×229)
 - good catch, will fix. (×1)
 - fixed. (×12)
 - done (×19)
@@ -105,6 +105,7 @@ increment from there.
 - you're right, dropped the loop and the jitter. now it just returns the retryable code on the conflict and the sdk retries it. (×1)
 - went with your second option, dropped the sleep. the conflict just returns the retryable code now and the sdk re-run re-reads state. (×1)
 - the jitter's gone now, so the guard went with it. (×1)
+- will add that test with the dependency bump so it pins the key against the real package. it merges after the other PR either way. (×1)
 
 ### Replies — pushback
 
@@ -277,6 +278,7 @@ increment from there.
 - the api takes it and the object stays `<Active>`, so grant now runs `<validateTarget>` and the account check on the target too and returns `InvalidArgument`. (×1)
 - not confirmed live yet, we'll ask the customer to run that query before turning it on. flag is off by default. (×1)
 - noted, whoever merges second fixes the constructor call in the test helper. (×1)
+- yep, the constructor never reads it and the vendored copy is still the old version, so the box does nothing today. going with (b): once the other PR is released i'll bump the vendored copy and pass the bool through here. (a) doesn't fit since the field only shows in-process, and (c) leaves a map entry with nothing behind it. keeping this as a draft until then, and agreed on the hold. not sure yet how the customer runs it, checking (×1)
 
 ### Ticket status updates
 

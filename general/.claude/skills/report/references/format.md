@@ -80,6 +80,7 @@ In order:
 5. `Comments: <...>` — per the wrapper's posting model (e.g. `<D> drafted (in <path>), 0 posted` when the skill never posts).
 6. `Findings: <nB> BLOCKER, <nMaj> MAJOR, <nMin> MINOR, …` (tally, or `none`), then a table with EXACT columns `Sev | Evidence | ✓N | File:line | Finding`. `Evidence` and `✓N` are BOTH required on every row (semantics in `~/.claude/rules/review.md`). The `Finding` cell is the crisp one-phrase defect headline from `diff-note-format.md` §2 (`GrantableTo contains a non-principal resource type`), NOT a sentence that re-explains it. Under the table, name what the `✓N` checks were per finding, and the "not reproduced" reason for any runtime claim below `reproduced` (see `diff-note-format.md` §2-3).
 7. `Why: <one sentence>` — the headline finding, or "no blocking findings".
+7a. `## ⚠️ Pending` + `## 🛑 Blockers` — same sections as Variant B item 6a; Blockers holds what blocks the merge or needs the operator (an open question, an unverified claim, a BLOCKER finding to fix), `- none` when nothing does.
 8. `### Recommended actions` — universal rule 4. First bullet restates the recommendation as a runnable next step.
 
 ---
@@ -152,6 +153,23 @@ summary, then the decision — operator preference):
    flows do). State whether gaps were found and addressed: `N rule(s) added (<file>, <file>); M
    covered, K skipped`, or `none — all findings already covered`, or `not run — <reason>`. Omit this
    section entirely for skills that never run lazy-gaps (e.g. the standalone report skill).
+6a. `## ⚠️ Pending` then `## 🛑 Blockers` — REQUIRED in every Variant B block, right above
+   `### Recommended actions`, one short verb-first bullet each, `- none` when empty.
+   - `⚠️ Pending`: optional follow-ups that don't stop the work (push a tooling repo, sync dotfiles,
+     a nice-to-have cleanup).
+   - `🛑 Blockers`: only what stands between this work and done: anything found that the operator
+     must check, decide, answer or do (an open question, a fact nobody confirmed, a reply to post,
+     a commit to push, a failed check). Put first any open question whose answer could make the
+     work unnecessary.
+   ```
+   ## ⚠️ Pending
+
+   - Push <repo> (<N> commits), optional.
+
+   ## 🛑 Blockers
+
+   - Confirm <fact> (<where to check>).
+   ```
 7. `### Recommended actions` — exactly this two-bullet shape, nothing else (operator preference):
    ```
    - Next step: <exactly one line from the menu below>
@@ -182,5 +200,5 @@ No prose walkthrough after (universal rule 2); the context file holds the full d
 ---
 
 ## Emoji note
-`✅` / `⛔` / `❌` are status glyphs used deliberately in this block for at-a-glance scanning of the
+`✅` / `⛔` / `❌` / `⚠️` / `🛑` (Pending / Blockers headings) are status glyphs used deliberately in this block for at-a-glance scanning of the
 push/verify decision. They are the only emoji this block uses; do not add others.
