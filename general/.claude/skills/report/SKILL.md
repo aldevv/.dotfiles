@@ -83,7 +83,7 @@ If the work being reviewed in Hunk addressed reviewer feedback on an existing PR
 **Detection — fire any of these:**
 - The caller passes `pr_feedback=<path>` in `$ARGUMENTS`, where `<path>` is a JSON file with a top-level `pr_feedback: [...]` array (schema below).
 - `fix-bug` Phase 7b, `impl-connector` Step 6 post-implementation, or any orchestrator skill that just walked an End-of-phase recap hands you the same JSON.
-- Auto-detect from environment: if `$HOME/work/.auto-new-day/dispatch/<TICKET>.json` exists where `<TICKET>` is the lowercased ticket id from the current branch (`cxh-NNNN-...` style), AND the file has a `feedback` array, AND the latest commit (HEAD) was authored in the current session (heuristic: `git log -1 --format=%ar HEAD` is "X seconds/minutes ago" rather than hours/days), parse the dispatch and treat it as the payload. The dispatch's `feedback[]` entries carry `author`, `path`, `line`, `body`, and `source` — map these to the schema below.
+- Auto-detect from environment: if `<state_dir>/dates/<DATE>/dispatch/<TICKET>.json` exists (`$AUTO_NEW_DAY_DATE_DIR/dispatch/` first, else the newest date) where `<TICKET>` is the lowercased ticket id from the current branch (`cxh-NNNN-...` style), AND the file has a `feedback` array, AND the latest commit (HEAD) was authored in the current session (heuristic: `git log -1 --format=%ar HEAD` is "X seconds/minutes ago" rather than hours/days), parse the dispatch and treat it as the payload. The dispatch's `feedback[]` entries carry `author`, `path`, `line`, `body`, and `source` — map these to the schema below.
 - Auto-detect from the latest commit message: `git log -1 --format=%B HEAD` contains a PR-fix marker (`fix: address PR feedback`, `Fixes PR #NN comments`, `Addresses <author>'s review`, or a recent commit that named the PR review explicitly). When this fires WITHOUT a structured payload, you don't have the verbatim quotes — fall back to the analysis path and skip per-thread notes.
 
 **Payload schema** (`pr_feedback[]` entries):
@@ -154,7 +154,11 @@ Fire ALL of these in a single message:
   ```bash
   BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
   TICKET=$(echo "$BRANCH" | grep -oE '^(cxh|CXH)-[0-9]+' | tr '[:lower:]' '[:upper:]')
-  DISPATCH="$HOME/work/.auto-new-day/dispatch/${TICKET}.json"
+  # payloads live per date: the current run's date dir first, else the newest dated one
+  DISPATCH="${AUTO_NEW_DAY_DATE_DIR:+$AUTO_NEW_DAY_DATE_DIR/dispatch/${TICKET}.json}"
+  SD="${AUTO_NEW_DAY_STATE_DIR:-$(jq -r '.state_dir // empty' ~/.config/auto-new-day/profile.json 2>/dev/null)}"
+  SD="${SD/#\~/$HOME}"
+  [ -f "$DISPATCH" ] || DISPATCH=$(ls -t "${SD:-$HOME/.local/state/auto-new-day}"/dates/*/dispatch/"${TICKET}".json 2>/dev/null | head -1)
   test -f "$DISPATCH" && echo "DISPATCH=$DISPATCH" || echo "DISPATCH=NONE"
   git log -1 --format='%ar | %s' HEAD 2>/dev/null
   ```

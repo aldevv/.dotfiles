@@ -27,6 +27,17 @@ Three flavors. Pick exactly one:
 
 Hard rule: if the draft references a file, function, variable, or specific code behaviour, it MUST be a line comment, not a top-level comment. Top-level is the fallback only when the comment is genuinely MR-wide.
 
+## CRITICAL: draft-only mode (never posts)
+
+On when the caller's args say `draft-only`, OR `$AUTO_NEW_DAY_DATE_DIR` is set (an unattended auto-new-day run) and the operator has not said "post" in this conversation. In this mode:
+
+- Nothing posts, ever: no `gh`/`glab` write, no reaction, no thread resolve.
+- The all-"done." shortcut (step 3) and the direct-dictation shortcut don't apply: every batch goes to the draft file and the qa pane.
+- `AUTO_NEW_DAY_APPROVED=1` is never set.
+- After the pane opens (step 5), return control to the caller with the draft file path instead of STOP, so the caller finishes its own closing steps.
+
+The operator's later "post" in the conversation ends draft-only mode for that batch.
+
 ## CRITICAL: no re-review pings or change recaps
 
 Never draft a top-level comment that pings reviewers for another look or recaps what changed since the last round ("everything from the last round is in at <sha>...", "@a @b could you take another look"). The operator does not want them: reviewers see new commits themselves, and the recap wastes the operator's time to read and trim. This holds even when a caller (a dispatch seed, another skill) asks for "the comment that moves the PR forward": draft thread replies that need a real answer, or nothing. Only write one when the operator asks for that specific comment in this turn.
@@ -166,7 +177,7 @@ What got cut: the `oauth2.Token.Extra` mechanism note and the `/oauth/userinfo` 
 
    **When a longer `- answer:` genuinely earns its length, `- shorter_answer:` is still "done."/"fixed.", never `(no shorter version)`.** The plain form is virtually always postable on its own; the operator can swap to it with one edit. Only write `(no shorter version)` when losing the extra sentence would lose real information the reviewer needs (a follow-up ticket number, a genuine behavior tradeoff) and even "done." would be misleading.
 
-   **If every block in a batch reduces to a plain "done."/"fixed.", skip the qa pane and post directly.** Opening a pane, waiting for a "post" the operator has to type, just to confirm three "fixed."s is the exact overhead this shortcut exists to avoid (it's the same logic as the direct-dictation shortcut above, extended to the case where the SKILL, not the operator, arrived at the trivial text). Still resolve threads per the caller's convention and still record each posted body in step 7. First run the fit check (see "Fit check before a canned confirmation posts"): any target where "done"/"fixed" would be a question-dodge, an overclaim, or a change that never happened is held and surfaced, the rest still post. If even one block in the batch needs real content beyond "done"/"fixed", open the pane for the whole batch as usual — don't split into "post these trivial ones now, pane the rest," that's more overhead, not less.
+   **If every block in a batch reduces to a plain "done."/"fixed.", skip the qa pane and post directly** (never in draft-only mode, which always opens the pane). Opening a pane, waiting for a "post" the operator has to type, just to confirm three "fixed."s is the exact overhead this shortcut exists to avoid (it's the same logic as the direct-dictation shortcut above, extended to the case where the SKILL, not the operator, arrived at the trivial text). Still resolve threads per the caller's convention and still record each posted body in step 7. First run the fit check (see "Fit check before a canned confirmation posts"): any target where "done"/"fixed" would be a question-dodge, an overclaim, or a change that never happened is held and surfaced, the rest still post. If even one block in the batch needs real content beyond "done"/"fixed", open the pane for the whole batch as usual — don't split into "post these trivial ones now, pane the rest," that's more overhead, not less.
 
 4. **(Optional) Fact-check with subagents.** Run this only when the draft makes specific claims — names a function, cites a line, asserts behaviour, says "the old code did X", quotes a number. Skip for opinion replies ("i'd keep this", "agree, that's cleaner").
 
@@ -191,7 +202,7 @@ What got cut: the `oauth2.Token.Extra` mechanism note and the `/oauth/userinfo` 
    ```
 
    Check the exit code and stdout every time:
-   - prints `opened pane <id>` or `reused pane <id>` (exit `0`) → the pane is up. Surface a one-line "edit `- answer:` then say 'post'" note in chat and STOP. The operator edits in their editor, drops blocks with `SKIP`, and says "post" when ready; you then re-read the file and post the survivors (step 6). Do NOT call `AskUserQuestion`. Do NOT poll. Do NOT re-prompt.
+   - prints `opened pane <id>` or `reused pane <id>` (exit `0`) → the pane is up. Surface a one-line "edit `- answer:` then say 'post'" note in chat and STOP (in draft-only mode, return to the caller instead). The operator edits in their editor, drops blocks with `SKIP`, and says "post" when ready; you then re-read the file and post the survivors (step 6). Do NOT call `AskUserQuestion`. Do NOT poll. Do NOT re-prompt.
    - exits `3` → no tmux AND no `$TERMINAL`. This is the ONLY case where `AskUserQuestion` is allowed as the draft surface: confirm with a single `AskUserQuestion` showing the verbatim body of each block, options "Post it" / "Revise".
    - any other non-zero exit → the pane failed to open for an unexpected reason. Report the stderr to the operator and fix it; do NOT silently fall back to chat or `AskUserQuestion` as if it were the exit-`3` case.
 
@@ -203,7 +214,7 @@ What got cut: the `oauth2.Token.Extra` mechanism note and the `/oauth/userinfo` 
 
    ### auto-new-day override
 
-   When the session was dispatched by the `auto-new-day` skill (a per-window `gh` write-shim is installed under the sweep's `guards/<TICKET>/bin/gh`), every write call must prepend `AUTO_NEW_DAY_APPROVED=1` to bypass the block. The operator's "post" after seeing the drafts in the pane IS the approval that earns the override (or, in the exit-`3` fallback, their "Post it" on the `AskUserQuestion`) — once you have that go signal, set the env var on the post command. The shim emits a stderr audit line each time the override is used.
+   When the session was dispatched by the `auto-new-day` skill (a per-window `gh` write-shim is installed under the sweep's `guards/<TICKET>/bin/gh`), every write call must prepend `AUTO_NEW_DAY_APPROVED=1` to bypass the block. The operator's "post" after seeing the drafts in the pane IS the approval that earns the override (or, in the exit-`3` fallback, their "Post it" on the `AskUserQuestion`) — once you have that go signal, set the env var on the post command (never in draft-only mode). The shim emits a stderr audit line each time the override is used.
 
    ```bash
    AUTO_NEW_DAY_APPROVED=1 gh api repos/.../comments -X POST ...
