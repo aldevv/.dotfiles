@@ -160,7 +160,9 @@ summary, then the decision — operator preference):
    - `🛑 Blockers`: only what stands between this work and done: anything found that the operator
      must check, decide, answer or do (an open question, a fact nobody confirmed, a reply to post,
      a commit to push, a failed check). Put first any open question whose answer could make the
-     work unnecessary.
+     work unnecessary. Each blocker gets a second, indented line: why it blocks, in a few words,
+     plus a link to the source that makes it a blocker (the reviewer comment, ticket, doc or
+     failing check). No link exists → say where it came from (`own trace: <file:line>`).
    ```
    ## ⚠️ Pending
 
@@ -169,6 +171,7 @@ summary, then the decision — operator preference):
    ## 🛑 Blockers
 
    - Confirm <fact> (<where to check>).
+     Why: <what it decides>. Source: <link to the comment / doc>
    ```
 7. `### Recommended actions` — exactly this two-bullet shape, nothing else (operator preference):
    ```

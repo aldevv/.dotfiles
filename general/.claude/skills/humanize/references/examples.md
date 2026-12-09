@@ -13,7 +13,7 @@ increment from there.
 
 ### Replies — agreeing or already done
 
-- done. (×229)
+- done. (×230)
 - good catch, will fix. (×1)
 - fixed. (×12)
 - done (×19)
@@ -106,6 +106,8 @@ increment from there.
 - went with your second option, dropped the sleep. the conflict just returns the retryable code now and the sdk re-run re-reads state. (×1)
 - the jitter's gone now, so the guard went with it. (×1)
 - will add that test with the dependency bump so it pins the key against the real package. it merges after the other PR either way. (×1)
+- closing, <customer> is hosted. (×1)
+- right, it doesn't. the `<field>` comment now scopes it to self-hosted. (×1)
 
 ### Replies — pushback
 
