@@ -12,7 +12,7 @@ Save a user-stated rule or preference into the correct CLAUDE file for the curre
 3. **`CLAUDE.local.md`** — if the file exists in the current directory. Local files are gitignored by convention, so project-personal rules belong here.
 4. **`CLAUDE.md`** — if `CLAUDE.local.md` doesn't exist, and `CLAUDE.md` is either not tracked by git, or the user explicitly names it. If `CLAUDE.md` is git-tracked and there's no local alternative, create `CLAUDE.local.md` and save there instead.
 
-Never save to `~/.claude/CLAUDE.md` (global) unless the user says "global claude" or "my global claude".
+Never save to `~/CLAUDE.md` (global) unless the user says "global claude" or "my global claude".
 
 ### Scope disambiguation (when the user doesn't specify)
 

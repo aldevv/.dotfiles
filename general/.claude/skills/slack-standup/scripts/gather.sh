@@ -16,6 +16,11 @@ UNTIL="$(date -u -d "$DAY 00:00 +1 day" +%FT%TZ)"
   gh search prs --author=@me "${OWNER_ARGS[@]}" --updated ">=$DAY" --limit 100 --json url --jq '.[].url'
   gh search prs --commenter=@me "${OWNER_ARGS[@]}" --updated ">=$DAY" --limit 100 --json url --jq '.[].url'
   gh search prs --reviewed-by=@me "${OWNER_ARGS[@]}" --updated ">=$DAY" --limit 100 --json url --jq '.[].url'
+  gh api "users/$ME/events?per_page=100" --jq ".[]|select(.type==\"PushEvent\" and .created_at>=\"$SINCE\" and .created_at<\"$UNTIL\")|\"\(.repo.name) \(.payload.ref|ltrimstr(\"refs/heads/\"))\"" \
+    | sort -u | while read -r repo branch; do
+        [ -n "$OWNER" ] && [ "${repo%%/*}" != "$OWNER" ] && continue
+        gh pr list -R "$repo" --head "$branch" --state all --json url --jq '.[].url' 2>/dev/null || true
+      done
 } | sort -u | while read -r url; do
   repo="$(echo "$url" | cut -d/ -f4-5)"; num="${url##*/}"
   inline="$(gh api "repos/$repo/pulls/$num/comments?per_page=100" --paginate \

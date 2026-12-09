@@ -41,7 +41,7 @@ Read those values once and refer back to them by name. Don't re-derive them.
 
    **Signature match, Category `5c code`:** the operator has pre-approved autonomous end-to-end execution for this path. Apply the entry's recorded Fix, then run the autonomous branch in step 3a. Do not categorize, do not diagnose further, do not call `AskUserQuestion`.
 
-   **Signature match, Category `5a credentials`:** run the autonomous rotation branch in step 3b. Rotation is no longer operator-owned once the credential-verification precondition passes; if it fails, fall back to step 5a's report path.
+   **Signature match, Category `5a credentials`:** run the autonomous rotation branch in step 3b. Run it once the credential-verification precondition passes; if the precondition fails, fall back to step 5a's report path.
 
    **No signature match:** continue to step 4 and, once resolved, create/append per step 9.
 

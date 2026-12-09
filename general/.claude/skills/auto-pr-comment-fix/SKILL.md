@@ -118,4 +118,4 @@ After a successful push, leave the local PR branch up to date and correctly trac
 - The only merge is the single `git merge --no-edit <Fix branch>` invocation in step 8, only if the user said yes.
 - Never skip hooks (`--no-verify`) or bypass signing. Setting a guard's own named env-var opt-out (e.g. `AUTO_NEW_DAY_APPROVED=1`) after the operator approved the push is not skipping the hook — the hook still runs and accepts it.
 - Never touch `vendor/` or generated files unless that IS the fix.
-- Output: under 200 words at the end, summarize what you changed, whether the merge into `PR branch` ran, and whether you pushed (only if the operator asked).
+- Output: at the end, briefly summarize what you changed, whether the merge into `PR branch` ran, and whether you pushed (only if the operator asked).

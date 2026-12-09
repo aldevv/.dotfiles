@@ -9,6 +9,7 @@ A review written by a context that already holds the implementation (the plan, t
 - **Reviewers are always `Agent(...)` spawns, never inline work in the main session.** That holds with or without `--no-subagents`.
 - **What `--no-subagents` changes is the count, not the isolation.** Default mode keeps one agent per lens. With `--no-subagents` / `NO_SUBAGENTS=1`, spawn **one** isolated reviewer agent that runs every lens one after another inside its own context. It costs about one review's worth of tokens and never sees the main session.
 - **The reviewer prompt carries only:** the diff file path, the changed-file list (section 4), the ticket or PR title and description, the project rules the skill already loads (CLAUDE.md and the triggered lazy files), the lens briefs, and the severe-findings examples (section 5). Never include: the implementation plan, investigation notes, the main session's reasoning, a summary of what the change "is supposed to" fix beyond the ticket text, or another reviewer's findings.
+- **Every reviewer prompt asks the redundancy question:** for each new retry/backoff/jitter, cache, rate limiter, lock, or polling loop in the diff, does a dependency the project already uses (SDK, framework, HTTP client) do the same thing? The answer cites the dependency's `file:line` at the pinned version. A duplicate layer is at least MAJOR.
 - The main session is only the coordinator. It builds prompts, collects results, and synthesizes. It does not add its own findings to the review.
 
 ## 2. Every validator runs in a fresh context

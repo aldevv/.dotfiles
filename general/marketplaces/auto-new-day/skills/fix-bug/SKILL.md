@@ -293,7 +293,7 @@ Spawn N2 reviewers in parallel. Each attacks the plan from a distinct angle. Def
 - **R3 Blast radius** — what else could break? Performance, rate limits, downstream callers, customers in different configurations.
 - **R4 Test coverage** — does the test plan actually catch a future regression of THIS bug? Are there missing edge cases?
 - **R5 Backwards compatibility** — what existing state / behavior changes for current users? Is this a breaking change? Does it need a migration?
-- **R6 Alternative fixes** — is the plan picking the best fix? Are there cheaper / safer / smaller-blast-radius options the panel missed?
+- **R6 Alternative fixes** — is the plan picking the best fix? Are there cheaper / safer / smaller-blast-radius options the panel missed? Does any new mechanism (retry, backoff, cache, limiter, lock) already exist in a pinned dependency? Treat a mechanism the ticket prescribes ("add jittered backoff") as a hypothesis, not the spec.
 
 For larger N2, add: R7 Security review, R8 Observability (logging/metrics for future debugging), R9 Documentation (release notes, runbooks).
 
@@ -457,6 +457,8 @@ Before writing a `Deferred:` block for any item, apply this rule:
 - Anything blocked upstream by another team's managed file, an unmerged spec, or missing docs.
 
 When in doubt, do the change. A wrongly-not-deferred simple edit is at worst a small extra diff; a wrongly-deferred simple edit costs the operator's follow-up cycle.
+
+**Work in another repo or a follow-up ticket is the operator's call.** Whether it must land before this change merges or can follow later is never yours to settle, and never call it non-blocking. List it under the report's decisions: what the work is, what users get if this merges without it, and the options.
 
 The `defer reason:` line must read as either "this genuinely needs its own effort because X" (name the concrete blocker) OR, if you cannot articulate that, drop the defer and apply the change instead.
 

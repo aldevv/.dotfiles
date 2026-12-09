@@ -112,6 +112,8 @@ scan_one() {
       status=7
       return 0
     fi
+  elif [ "$prefix" = "personal/" ] && [ "$f" = ".gitsecret/paths/mapping.cfg" ]; then
+    : # git-secret's path->hash index, committed with every new .scr; content check below still runs
   elif echo "$f" | grep -qiE '\.(env|pem|key|p12|pfx|ppk|gpg)$|^\.env(\.|$)|secret|password|credential|private_key|id_rsa|id_dsa|id_ed25519'; then
     echo "BLOCKED: suspicious filename: $display"
     status=7

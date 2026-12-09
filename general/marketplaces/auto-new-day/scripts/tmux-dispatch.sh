@@ -102,4 +102,6 @@ sleep 0.3
 tmux send-keys -t "=${SESSION}:${WIN_NAME}" "$SLASH_INVOCATION" C-m \
   || die "tmux send-keys $SESSION:$WIN_NAME"
 
+"$SCRIPTS_DIR/pr-age-tag.sh" "=${SESSION}:${WIN_NAME}"
+
 echo "spawned"

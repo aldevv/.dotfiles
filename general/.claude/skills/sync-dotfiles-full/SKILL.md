@@ -181,40 +181,14 @@ Find packages that received **newly-added** files (modified files don't need res
 cd ~/.dotfiles && git diff ORIG_HEAD HEAD --name-only --diff-filter=A 2>/dev/null | sed 's|/.*||' | sort -u
 ```
 
-For each package directory listed, run stow then verify each new file is actually a symlink. Stow can bail with `BUG in find_stowed_path? Absolute/relative mismatch` when it walks an unrelated symlink in `$HOME` (e.g. `~/.local/state/nix/profiles/profile`) — when that happens it leaves new files unlinked, so we always verify and fall back to manual symlinking. This is idempotent and cheap.
+For each package directory listed, run the shared restow helper. It drops links in `$HOME` that already resolve to the package's own file but weren't created by stow (stow aborts the whole package with "existing target is not owned by stow" otherwise), restows, then verifies each newly-added file is a symlink and links it by hand if stow still bailed (e.g. `BUG in find_stowed_path? Absolute/relative mismatch` from an unrelated absolute symlink). Real files and links pointing elsewhere are never touched; they show up as `conflict left alone:` lines.
 
-**Host-specific packages (never stow off-host):** `steamdeck` is a per-host package. Its files target generic locations (`~/CLAUDE.md`) that another package (`general`) owns on every other machine, so stowing it on a non-steamdeck host clobbers the existing symlink. Only stow it when this machine's `id` is `steamdeck`; everywhere else the files still travel in the repo, they're just not linked. The guard below reads `$id` from `~/.machine_metadata`. To add another host-specific package later, add a `case` arm with its name and required id.
+The helper also skips host-specific packages off-host: `steamdeck` targets generic locations (`~/CLAUDE.md`) that `general` owns elsewhere, so it's only stowed when this machine's `id` is `steamdeck`. To add another host-only package, add a `case` arm in the script.
 
 ```bash
 pkg=<package>
-export $(grep -v '^#' ~/.machine_metadata | xargs)
-# Host-only packages: skip the restow unless the machine id matches, so a
-# host-specific package can't clobber the generic symlinks another package
-# owns on this machine.
-case "$pkg" in
-  steamdeck) [ "$id" != "steamdeck" ] && { echo "skip $pkg restow (machine id=$id, not steamdeck)"; exit 0; } ;;
-esac
-cd ~/.dotfiles && stow -R "$pkg" 2>&1 || true
-# Verify + fix each newly-added file from the pull. Ignore the stow exit
-# code: success is "every new file is a symlink to the dotfiles source".
-git diff ORIG_HEAD HEAD --name-only --diff-filter=A | grep "^${pkg}/" | while IFS= read -r src; do
-  rel=${src#${pkg}/}
-  dest="$HOME/$rel"
-  expected="$HOME/.dotfiles/$src"
-  # -e (not -L): catches both a direct file-level symlink AND a folded
-  # parent directory. With directory folding, $dest's final component is
-  # a regular file reached through a folded parent; -L would miss that
-  # and the rm/ln branch below would traverse the folded parent, delete
-  # the real file in the package, and write a self-looping symlink.
-  if [ -e "$dest" ] && [ "$(readlink -f "$dest")" = "$(readlink -f "$expected")" ]; then
-    continue
-  fi
-  # Wrong state: real file/dir, dangling link, or missing. Replace with a symlink.
-  rm -rf "$dest"
-  mkdir -p "$(dirname "$dest")"
-  ln -sfn "$expected" "$dest"
-  echo "manually linked $rel"
-done
+cd ~/.dotfiles && git diff ORIG_HEAD HEAD --name-only --diff-filter=A | grep "^${pkg}/" \
+  | "$HOME/.claude/skills/sync-dotfiles/scripts/restow.sh" "$pkg"
 ```
 
 Report any remaining conflicts (e.g. unwritable parent dirs) but do not abort.
@@ -286,7 +260,7 @@ Exit codes: `0` restored or skipped, `1` restore failed (report it, don't retry)
 
 Implemented in `scripts/precommit-scan.sh`. Step 3 templates pipe the union of `git diff --name-only HEAD` (modified-tracked) and `git ls-files --others --exclude-standard` (untracked, gitignore-respecting) into it; per-submodule calls pass `--prefix=<path>` so parallel output identifies which repo flagged. The wider net plus the scan is what makes `git add -A` safe: untracked configs / scripts the user dropped under `~/.dotfiles` travel between machines automatically, while gitignored files and anything matching the secret/loop checks are filtered out.
 
-Three checks, in order — the symlink-loop guard runs first because a looping symlink makes the content grep fail silently with ELOOP and would otherwise let a self-loop slip through (real incident: dotfiles `dda112d8`):
+Three checks, in order — the symlink-loop guard runs first because a looping symlink makes the content grep fail silently with ELOOP and would otherwise let a self-loop slip through:
 
 1. **Symlink loop** — files where `stat -L` reports the recursion-limit error.
 2. **Suspicious filename** — common credential-bearing extensions (env / pem / key / pfx / ppk family) and dotenv variants, plus paths that name themselves after a credential type (passwords, private keys, ssh identities). Exact regex lives in the script.

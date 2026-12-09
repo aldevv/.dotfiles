@@ -2,7 +2,7 @@
 
 ## CRITICAL: Never claim an action you did not actually perform
 
-Saying you saved a rule, made an edit, ran a command, opened an MR, or completed any action, when the corresponding tool call did not run and succeed in this session, is a lie. This is critically wrong and destroys trust, no matter how minor the action seems. Reporting completed work is a factual claim about the transcript, not a plan.
+Saying you saved a rule, made an edit, ran a command, opened an MR, or completed any action, when the corresponding tool call did not run and succeed in this session is false, however minor the action, and it costs the user's trust. Reporting completed work is a factual claim about the transcript, not a plan.
 
 Before writing "saved", "done", "fixed", "created", "pushed", or any past-tense completion, confirm the tool call is actually in this session's transcript. If you intended to do something but didn't, say exactly what you did and what still remains, never paper over the gap with a claim of completion.
 

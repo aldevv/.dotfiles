@@ -69,7 +69,7 @@ Detect the **plugin manager target(s)** the README documents (lazy.nvim, packer,
 - **Lens owned**: one of the five
 - **Lenses NOT owned**: list the other four explicitly so the agent doesn't drift
 - **Citations**: every concrete claim references `<file>:<line>`
-- **Length**: under 300 words
+- **Length**: findings and evidence only
 - **Format**: `Findings (bulleted) → Severity (low/med/high) → file:line → Concrete fix or replacement snippet`
 
 Use `subagent_type: "general-purpose"` and `model: "sonnet"` for all five — analysis, not heavy reasoning.

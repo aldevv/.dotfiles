@@ -4,6 +4,53 @@ Newest first. One entry per `.claude-plugin/plugin.json` version; the pre-commit
 
 **Rollback:** find the commit that set a version with `git log --oneline -S'"version": "<X>"' -- <plugin>/.claude-plugin/plugin.json`, then `git revert <sha>` (or `git checkout <sha> -- <plugin>/<file>` for one file), bump the version, add an entry here, and reinstall (`claude plugin marketplace update <m> && claude plugin update <p>@<m>`).
 
+## 0.1.43 (2026-12-05)
+- `pr-age-tag.sh`: AUTO-* windows named `<...>#<pr>` get a `@pr-age` tag (15, 20, 25...) once their PR is open over 15 days. The sweep, `rtm-window.sh` and `tmux-dispatch.sh` run it.
+- `prs-status-tray`: the bubble turns green only when a PR has a comment you haven't opened. Opening a PR row marks it seen, and a "Mark all as seen" item clears them all.
+- `new-day`: a same-day re-run also restores missing in-review and follow-up windows, without re-spawning workers that already have a `done.json`.
+
+## 0.1.42 (2026-12-01)
+- Reviewers ask the redundancy question: does a new retry/backoff, cache, limiter, or lock duplicate a pinned dependency (review-isolation.md section 1). fix-bug plan review R6 treats a ticket-prescribed mechanism as a hypothesis.
+
+## 0.1.41 (2026-12-01)
+- Where it stands moves off the status page: the in-review and follow-up windows' claude ends its report with the ✅/⛔ merge line and a Blocked | Unblock table.
+
+## 0.1.40 (2026-12-01)
+- `# Where it stands` cells stay under ~30 characters: a wider row wrapped mid-table in a narrow nvim pane.
+
+## 0.1.39 (2026-12-01)
+- `# Where it stands`: a ✅/⛔ Can merge line above a Blocked | Unblock table.
+
+## 0.1.38 (2026-12-01)
+- `# Where it stands` table: Blocked, Unblock, Can merge are the header row, one data row under them.
+
+## 0.1.37 (2026-12-01)
+- `# Where it stands` is a three-row table (Blocked, Unblock, Can merge), not lines.
+
+## 0.1.36 (2026-12-01)
+- Status window pages open with a three-line `# Where it stands`: Blocked, Unblock (action + owner), Can merge. The window's claude keeps it current.
+
+## 0.1.35 (2026-12-01)
+- Status windows: the status table and `Recommended:` line are off the page. They move to a `<item>.status.md` sidecar the window's claude (and the repeat follow-up check) reads; the page is only run-and-verify, `---`, then the ticket.
+
+## 0.1.34 (2026-12-01)
+- In-review and follow-up status windows: the page is now the body file itself, shaped as a run-and-verify section, a `## Status` part, then `---` and the ticket title + full description. It opens in nvim (auto-reloads) when present, `less` otherwise, and the window's claude keeps the run-and-verify section current.
+
+## 0.1.33 (2026-12-01)
+- In-review window reports open with a `Blocking:` line and a `Replies owed:` line (every human reviewer, not just the approver), and the thread table names the reviewer.
+- In-review window reports are now a fixed set of short tables (status, threads, commits, outside-work decisions) with a one or two sentence TLDR and a numbered `Left for me` list; empty sections are left out.
+- The sweep's Step 6 morning report is one short table per section (`item | PR | state | next step | window`), post-merge failures included.
+- The Step 7 in-review description now matches 0.1.31: windows draft thread replies only, never the comment that moves the PR forward.
+- In-review windows re-pull live state with `show-comments` before answering any later question about comments, approvals or merge readiness. A review submitted after the window started was missed when the window answered from its opening snapshot.
+
+## 0.1.32 (2026-11-29)
+- `fix-bug` defer policy now carries the operator-decision rule for work in another repo or a follow-up ticket, which 0.1.31 described but didn't ship.
+
+## 0.1.31 (2026-11-24)
+- In-review windows no longer draft a top-level re-review ping or a recap of what changed, only thread replies that need a real answer. The in-review body's `Recommended:` line no longer suggests pinging reviewers. The weekly-report step uses a generic ticket-id placeholder.
+- In-review window reports open with a no-context TLDR of what the PR does and what is about to be pushed, and leave out the outside-work section when nothing outside the repo is needed.
+- Whether missing work in another repo or a follow-up ticket must land before merge is now always shown as an operator decision (in-review and follow-up windows, `fix-bug` defer policy), never settled by the agent.
+
 ## 0.1.30 (2026-11-23)
 - In-review status windows now work the PR instead of only summarizing: check each open thread against the code, fix and commit gaps locally, flag stale blockers, and draft (never post) the next comment.
 - A PR whose `reviewDecision` is still `CHANGES_REQUESTED` counts as actionable regardless of age.

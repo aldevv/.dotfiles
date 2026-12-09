@@ -13,10 +13,10 @@ increment from there.
 
 ### Replies — agreeing or already done
 
-- done. (×207)
+- done. (×227)
 - good catch, will fix. (×1)
 - fixed. (×12)
-- done (×16)
+- done (×19)
 - fixed. same `resolveOrderAndItemNames` path on refund. (×1)
 - fixed. uses escapeQueryValue now. (×1)
 - fixed. `resolveOrderAndItemNames` does an api lookup by `OrderID`, no `DisplayName` dependency. (×1)
@@ -90,6 +90,21 @@ increment from there.
 - fixed, `getUrl` sprintfs the whole path so i doubled the `%` in the escaped id instead. (×1)
 - done, reworded the comment too. (×1)
 - <doc section> accepts either now. (×1)
+- yep, <link> was the fix for this and it's merged, so this isn't blocked on <service> anymore. dropping the <check>. (×1)
+- it merges. diffed `<GetObject>` before and after a grant on a test object, only `<Field>` changed and the rest stayed. revoke put it back as it was. reworded the comment to what we send. (×1)
+- reworded to what the `<DeleteThing>` page says and linked it. (×1)
+- agreed, holding this until we bump the dependency to the version with the feature. there's no bump PR for it yet. (×1)
+- yeah, a gate has to exclude those tenants too. (×1)
+- agreed, will bring the gate to the owning team. (×1)
+- good catch, adding both to the rollout plan. (×1)
+- yep, whichever merges second adds the `false` (×1)
+- agreed, opened <link> for the field + mapping. it's a draft until the release with the flag is out. (×1)
+- nice, that matches. still asking the customer to run the query first. (×1)
+- done, put the warning in the checkbox label. (×1)
+- went with the first one. with `<flag>` on, only active items count toward the last one now, so removing the last visible one clears access and the inactive one stays assigned. flag off works like before. (×1)
+- you're right, dropped the loop and the jitter. now it just returns the retryable code on the conflict and the sdk retries it. (×1)
+- went with your second option, dropped the sleep. the conflict just returns the retryable code now and the sdk re-run re-reads state. (×1)
+- the jitter's gone now, so the guard went with it. (×1)
 
 ### Replies — pushback
 
@@ -135,6 +150,8 @@ increment from there.
 - kept it, <reviewer> asked for that return here. it's passed into `<field>` now instead of dropped. <link> (×1)
 - keeping the error on purpose, skipping the <field> would blank the one the server has. a persistent 403 fails `List` too. (×1)
 - capped at 7 days per <reviewer>'s thread, older changes come in with the next full sync. (×1)
+- no filter in the api for "<state A>" or "<state B>", and the other filters would drop valid rows. test tenant is 27 records, 1 page, 3 matches. keeping the full scan for now <link> (×1)
+- dropped the <tool> change. kept `<fn>`, main's lint is red on that line without it. (×1)
 
 ### New line comments — feedback
 
@@ -181,6 +198,14 @@ increment from there.
 - could use one test for a failed save, switch stays put and the error toast shows. these tests also log a bunch of `act(...)` warnings. (×1)
 - an error in one region stops the whole run before `save()`, and old rows only get cleaned up after a save. the read path doesn't check `computedAt` either, so if one region keeps failing every row freezes. could we skip the failing region, or treat rows older than a day as missing? (×1)
 - when a lot of items have exactly the same value, p25/p50/p75 land on the same number and `<=` sends them all to bucket 1, so the "cheapest 25%" label would be off. probably rare, but worth checking the cutoffs in the log once its on dev? (×1)
+- `x = fallback[0]` replaces the whole record, so fields from the list entry get dropped. if the list had <field> but no `meta` and the fallback comes back with `meta` but no <field>, it emits nothing and the job still succeeds. same at `x = byName[0]`. copying just the meta keeps them: `if x.Meta == nil { x.Meta = fallback[0].Meta }` (×1)
+- this lets roles through on Grant now, main rejected anything that wasn't a user. can we put the user-only check back (and add it to Revoke too)? role grants still sync fine, so reads don't change. (×1)
+- is there a way to turn this back off? i only see the enable route, and nothing removes the <resource> or the `<Tag>` tag. (×1)
+- if this gets allowed on a shared box, `<fn>` swaps the owner on claim but looks like it keeps this tag. so whoever claims it would get access without an admin picking them. maybe refuse shared owners here, or drop the tag in `<fn>`? (×1)
+- where does `<value>` come from? i cant find it in `<config file>`. (×1)
+- this replaces the default config without `<Setting> no`, and the default is yes. so the user can also log in with their password. if its meant to be keys only, worth adding it. <link> (×1)
+- the restricted groups all get this profile through their roles, so the tag is the only thing keeping it off there. worth a check here too, as a backup for the one in the api? (×1)
+- heads up, `<instance>` has the test group but no `<Tag>` tag, so once this lands this branch would turn it off on it. the other one is tagged so thats fine. (×1)
 
 ### Top-level PR/MR comments
 
@@ -196,6 +221,7 @@ increment from there.
 - it's opt-in, <feature> has its own permission policy so read-only setups don't grant writes. confirming with product. (×1)
 - added the builder tests and turned on the CI sync test against the mock server. (×1)
 - fixed the title and description. (×1)
+- > `<path>` still doesn't model `<field>` on <records> did it in this PR. the test server has `<field>` on <records> now plus a row that the flag excludes, so a sync with the flag on drops it. (×1)
 
 ### New line comments — nit
 
@@ -249,6 +275,9 @@ increment from there.
 - decided it in `<function>`: a <parent> 404 re-checks the <item>. both gone stays `NotFound`, <item> still there fails the sync with `Internal`. <link> (×1)
 - nothing was failing, the <thing> just wasnt listed. switched to `<Constructor>()`. (×1)
 - pushed <sha>. it still goes through `orders` first so it matches the other lookups, then takes the last hop from `payments.source_id` like you suggested: <sql snippet>. change tracking on `payments` is back too. every prod key resolves, no duplicate rows (×1)
+- the api takes it and the object stays `<Active>`, so grant now runs `<validateTarget>` and the account check on the target too and returns `InvalidArgument`. (×1)
+- not confirmed live yet, we'll ask the customer to run that query before turning it on. flag is off by default. (×1)
+- noted, whoever merges second fixes the constructor call in the test helper. (×1)
 
 ### Ticket status updates
 

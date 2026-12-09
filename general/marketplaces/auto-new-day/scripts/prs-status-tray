@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Tray icon for prs-status: green speech bubble while the 15 min timer is on, grey when off.
-Menu: turn the timer on/off, run a check now, open the log, and one row per open PR
-with who commented last (click opens the PR).
+"""Tray icon for prs-status: grey speech bubble, green when a PR has a comment you haven't opened yet.
+Menu: turn the 15 min timer on/off, run a check now, open the log, and one row per open PR
+with who commented last (click opens the PR and marks it seen).
 
 PRS_STATUS_SSH="ssh <args> user@host" points it at the machine that runs the timer
 (e.g. a laptop showing titan's); unset, it reads this machine.
@@ -26,6 +26,8 @@ import pystray
 SSH = shlex.split(os.environ.get("PRS_STATUS_SSH", ""))
 POLL_SECONDS = 30 if SSH else 10
 COLORS = {True: (63, 185, 80), False: (139, 148, 158)}
+SEEN_FILE = os.path.expanduser("~/.cache/prs-status-tray/seen.json")
+seen = {}
 OPENER = "open" if sys.platform == "darwin" else "xdg-open"
 
 # Resolves the state dir on the machine that owns it, so the same snippet works locally and over SSH.
@@ -75,10 +77,42 @@ def local_time(iso):
     return datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone().strftime("%b %d %H:%M")
 
 
+def load_seen():
+    global seen
+    try:
+        seen = json.load(open(SEEN_FILE))
+    except (FileNotFoundError, ValueError):
+        seen = {}
+
+
+def mark_seen(prs):
+    seen.update({pr["url"]: pr.get("lastHumanAt") or "" for pr in prs})
+    os.makedirs(os.path.dirname(SEEN_FILE), exist_ok=True)
+    with open(SEEN_FILE, "w") as f:
+        json.dump(seen, f)
+
+
+def is_new(pr):
+    return bool(pr.get("lastHumanAt")) and seen.get(pr["url"]) != pr["lastHumanAt"]
+
+
+def open_pr(icon, pr):
+    subprocess.Popen([OPENER, pr["url"]])
+    mark_seen([pr])
+    refresh(icon)
+
+
+def mark_all_seen(icon, item):
+    mark_seen(read_state()[2])
+    refresh(icon)
+
+
 def pr_item(pr):
     who = pr.get("lastHumanBy") or "-"
     label = f"{pr['repo']}#{pr['number']}   {who}   {local_time(pr.get('lastHumanAt'))}"
-    return pystray.MenuItem(label, lambda icon, item: subprocess.Popen([OPENER, pr["url"]]))
+    if is_new(pr):
+        label = "NEW  " + label
+    return pystray.MenuItem(label, lambda icon, item: open_pr(icon, pr))
 
 
 def toggle(icon, item):
@@ -113,6 +147,8 @@ def quit_app(icon, item):
 
 
 def menu_items(on, prs):
+    yield pystray.MenuItem("prs-status-tray", None, enabled=False)
+    yield pystray.Menu.SEPARATOR
     yield pystray.MenuItem("Timer on (click to turn off)" if on else "Timer off (click to turn on)", toggle)
     yield pystray.MenuItem("Check now", run_now)
     yield pystray.MenuItem("Open log", open_log)
@@ -120,6 +156,7 @@ def menu_items(on, prs):
     yield pystray.MenuItem("Last commenter per open PR:", None, enabled=False)
     for pr in prs:
         yield pr_item(pr)
+    yield pystray.MenuItem("Mark all as seen", mark_all_seen, enabled=any(map(is_new, prs)))
     yield pystray.Menu.SEPARATOR
     yield pystray.MenuItem("Quit", quit_app)
 
@@ -136,24 +173,28 @@ def make_bubble(rgb):
 
 def refresh(icon, state=None):
     on, last_line, prs = state or read_state()
-    icon.icon = make_bubble(COLORS[on])
-    icon.title = f"prs-status: timer {'on' if on else 'off'}\n{last_line}"
+    new_count = sum(map(is_new, prs))
+    icon.icon = make_bubble(COLORS[new_count > 0])
+    icon.title = f"prs-status-tray: {new_count} PR(s) with new comments, timer {'on' if on else 'off'}\n{last_line}"
     icon.menu = pystray.Menu(*menu_items(on, prs))
     icon.update_menu()
 
 
 def poll(icon):
     icon.visible = True
-    last_seen = None
+    load_seen()
+    last_snapshot = None
     while True:
         state = read_state()
-        seen = (state[0], state[1], [(pr["url"], pr.get("lastHumanAt")) for pr in state[2]])
-        if seen != last_seen:
+        if not os.path.exists(SEEN_FILE) and state[2]:
+            mark_seen(state[2])
+        snapshot = (state[0], state[1], [(pr["url"], pr.get("lastHumanAt")) for pr in state[2]])
+        if snapshot != last_snapshot:
             refresh(icon, state)
-            last_seen = seen
+            last_snapshot = snapshot
         time.sleep(POLL_SECONDS)
 
 
 if __name__ == "__main__":
-    tray = pystray.Icon("prs-status", make_bubble(COLORS[False]), "prs-status")
+    tray = pystray.Icon("prs-status-tray", make_bubble(COLORS[False]), "prs-status-tray")
     tray.run(setup=poll)

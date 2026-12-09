@@ -81,6 +81,11 @@ The `~/.claude/lazy/code/` folder has three files; load each only when its own t
   - editing `~/.config/rclone/rclone.conf`, or the `rcmg` / other `rc*` rclone aliases in `~/.config/zsh/.aliases`
   - the user names a remote (`alejandrobernal.fx-google-drive`, `unal-google-drive`) or hits an rclone auth error (`invalid_grant`, token expired) needing a reconnect
 
+- [`~/.claude/lazy/tray-icons.md`](.claude/lazy/tray-icons.md). **Read when** any of:
+  - editing or restarting `prs-status-tray`, `notify-tray.py`, or `notification-tray`, or any other pystray / GTK StatusIcon script
+  - the user mentions tray / taskbar / trayer icons, "the bubble", "the circle", or an icon's color or right-click menu
+  - running `pkill` against a tray process
+
 - [`~/.claude/lazy/dotfiles-encryption.md`](.claude/lazy/dotfiles-encryption.md). **Read when** any of:
   - running `git secret`, `dotpass`, `dotpassfile`, or `dotpassrm`, or about to commit / push a `*.scr` file
   - a plaintext secret under `~/.dotfiles/personal` changed (e.g. `.config/rclone/rclone.conf`, `.local/share/.pass/*`) and needs re-encrypting and pushing
@@ -108,6 +113,12 @@ The `~/.claude/lazy/code/` folder has three files; load each only when its own t
   - the user says "pnogui", "playwright no gui", "headless playwright", "agent mode" for the browser, or complains the browser window takes focus
   - about to call any `mcp__plugin_playwright_playwright__*` browser tool, or write/run a Playwright script from Bash
 
+- [`~/.claude/lazy/personal.md`](.claude/lazy/personal.md) (private, from the personal submodule; absent on machines without it). **Read when** any of:
+  - the user mentions their house, apartment, storage apartment, rent, building fee ("administración"), landlord, real-estate agent, or a monthly bill
+  - running `pay-bill`, `pay-approval`, `storage-apartment`, or any skill that pays something
+  - a `pay-guard` hook block appears
+  - the user asks which of their personal email accounts, bank account, or ntfy topic something goes to
+
 ## CRITICAL: Editing a `~/work` repo from a foreign cwd
 The lazy-scan hook only walks ancestors of the current cwd, so when a session started elsewhere (e.g. a `~/worktrees/` checkout) sends you to edit files under `~/work/**`, that tree's `CLAUDE.md` lazy index never enters context and its triggers never fire. Before the first Write/Edit under `~/work/**`, read `~/work/CLAUDE.md` and load any lazy file in its "Detail files" index whose Read-when matches the task. Skipping this once reintroduced a bug a documented convention there explicitly warns against.
 
@@ -122,7 +133,7 @@ If `~/CLAUDE-machines.md` is missing or a dangling symlink:
 ## CRITICAL: Editing this file
 **Before adding any rule, command, or note to this file, grep the whole file for the topic first.** Past sessions have introduced duplicates by adding a new entry without checking what was already documented. If a section already covers it, edit that section in place. Never create a parallel copy. When a rule must be visible from multiple contexts, link with `See ## Section Name` rather than copying.
 
-**When the user asks to add a rule that's already documented, promote the existing rule** instead of re-adding it: mark it `## CRITICAL:` if it isn't, swap soft verbs (`should`, `prefer`) for hard ones (`NEVER`, `MUST`), append the concrete example the user just brought up, and move the section higher if buried.
+**When the user asks to add a rule that's already documented, promote the existing rule** instead of re-adding it: make it more specific, append the concrete example the user just brought up, add the reason if it's missing, and move the section higher if buried.
 
 ## Paths and shortcuts
 

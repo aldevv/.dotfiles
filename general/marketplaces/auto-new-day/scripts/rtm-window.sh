@@ -9,6 +9,9 @@
 #   parked   -> left pane: a plain login shell parked on the PR branch; right pane:
 #               the same pager under a "READY TO MERGE" banner. The default when
 #               guards.merge is blocked (sweep did not merge).
+#   followup / inreview: the right/bottom page is the --body-file itself (no banner),
+#               shaped as a run-and-verify section, then ---, then the ticket title and
+#               full description; opened in nvim (auto-reloads) when present, else less.
 #   followup -> left pane: a claude session on the branch (--dangerously-skip-
 #               permissions, seeded with the body) that drives the item end to end on
 #               its own and stops only before push / PR create / merge, then reports;
@@ -119,9 +122,7 @@ BANNER
     echo "  Read the current state + recommended actions below, then act."
     [ -n "$BRANCH" ] && echo "  branch: $BRANCH"
   elif [ "$STATUS" = "inreview" ]; then
-    echo "  IN REVIEW: the left pane checks open threads against the code, fixes gaps"
-    echo "  locally, and drafts the next comment. Nothing is pushed or posted."
-    [ -n "$BRANCH" ] && echo "  branch: $BRANCH"
+    :  # inreview pages the body file directly, no banner
   elif [ "$STATUS" = "skill" ]; then
     banner_ready
     echo
@@ -153,6 +154,23 @@ if tmux has-session -t "=$SESSION" 2>/dev/null \
   tmux kill-window -t "=$SESSION:=$WINDOW" 2>/dev/null || true
 fi
 
+# followup / inreview: the body file IS the page (run-and-verify, then the ticket),
+# opened directly so the left pane's updates to it show up live.
+PAGE="$PAGER_FILE"
+if [ "$STATUS" = "followup" ] || [ "$STATUS" = "inreview" ]; then
+  PAGE="$BODY_FILE"
+fi
+if command -v nvim >/dev/null 2>&1; then
+  PAGER_CMD="nvim -R -c 'setlocal ft=markdown wrap linebreak autoread' -c 'lua vim.fn.timer_start(3000, function() vim.cmd([[silent! checktime]]) end, {[\"repeat\"] = -1})' '$PAGE'"
+else
+  PAGER_CMD="less -R '$PAGE'"
+fi
+STATUS_SIDE="${BODY_FILE%.body.md}.status.md"
+READ_SIDE=""
+[ -f "$STATUS_SIDE" ] && READ_SIDE=" The sweep status table and recommended actions are in $STATUS_SIDE."
+END_NOTE=" End your report, and any later answer that changes the picture, with exactly this as the last thing: one line, ✅ Can merge or ⛔ Can’t merge: <why>, then a markdown table with the header row Blocked | Unblock and one data row (Blocked: no, or yes plus what and who owns it; Unblock: the concrete action and who takes it, or n/a), every cell under 30 characters."
+VERIFY_NOTE="$READ_SIDE$END_NOTE Keep the run-and-verify page at $BODY_FILE current: whenever you commit or verify something, rewrite its How to run and verify section (where, setup, the exact commands with an expect line holding what you actually saw, how to see the old behavior on the base commit, what is not verified and why) and leave everything from the --- line down untouched."
+
 # Left pane command.
 if [ "$STATUS" = "merged" ]; then
   # A bare claude session, cd'd to the repo. No auto prompt (idle, ready for you).
@@ -163,14 +181,14 @@ elif [ "$STATUS" = "followup" ]; then
   # which stay the operator's call. The seed must contain no single quotes.
   CO=""
   [ -n "$BRANCH" ] && CO="git checkout '$BRANCH' 2>/dev/null; "
-  SEED="Follow-up window for $WINDOW. Read $BODY_FILE for the ticket, current state, and recommended actions; local changes are in the Hunk pane to your right. Work autonomously end to end and do not ask me anything or wait for my approval: pull the live PR state with gh (reviews, CI, merge state, open threads) instead of trusting the body file. When a PR exists: Check how long the PR has been open (gh pr view --json createdAt). Open more than 7 days is a flag, not a rule, that work outside this repo may be missing: read the ticket and its comments, the reviewer threads, and every PR linked to the ticket in other repos, then say which outside work is needed, which is done (merged), and which is missing, and whether that explains why the PR is still open. Then re-read the ticket and its comments, resolve open questions yourself (which repo or connector the customer runs, whether another PR already covers it), run the live checks, tests, lint, and the pre-PR review skills, fix what they find, and commit locally. Stop only before git push, gh pr create, and gh pr merge. Finish with one short report in plain words: what the ticket asks, what you found, what you changed, what is verified and what is not, and the push or PR step left for me."
+  SEED="Follow-up window for $WINDOW. Read $BODY_FILE for the ticket and how to verify it${READ_SIDE:+ (status and recommended actions: $STATUS_SIDE)}; local changes are in the Hunk pane to your right. Work autonomously end to end and do not ask me anything or wait for my approval: pull the live PR state with gh (reviews, CI, merge state, open threads) instead of trusting the body file. When a PR exists: Check how long the PR has been open (gh pr view --json createdAt). Open more than 7 days is a flag, not a rule, that work outside this repo may be missing: read the ticket and its comments, the reviewer threads, and every PR linked to the ticket in other repos, then say which outside work is needed, which is done (merged), and which is missing, and whether that explains why the PR is still open. If no outside work is needed, leave it out of the report entirely: no section, no line saying there is none. Whether missing outside work must land before this PR merges or can follow in a later ticket is my decision, not yours: never call it non-blocking or settle it. List it as a decision for me in a table: the work, what users get if this PR merges without it, the options. Then re-read the ticket and its comments, resolve open questions yourself (which repo or connector the customer runs, whether another PR already covers it), run the live checks, tests, lint, and the pre-PR review skills, fix what they find, and commit locally. Stop only before git push, gh pr create, and gh pr merge. Finish with one short report in plain words: what the ticket asks, what you found, what you changed, what is verified and what is not, and the push or PR step left for me.$VERIFY_NOTE"
   LEFT="cd '$REPO_DIR'; ${CO}clear; exec claude --dangerously-skip-permissions '$SEED'"
 elif [ "$STATUS" = "inreview" ]; then
   # A claude session on the PR branch that does the safe local work, drafts the next step, then waits.
   # The seed must contain no single quotes.
   CO=""
   [ -n "$BRANCH" ] && CO="git checkout '$BRANCH' 2>/dev/null; "
-  SEED="In-review window for $WINDOW. Read $BODY_FILE, then work through this PR on your own without asking me anything: 1) Pull the live state with gh: reviews, CI, merge state, every unresolved non-outdated review thread. Check how long the PR has been open (gh pr view --json createdAt). Open more than 7 days is a flag, not a rule, that work outside this repo may be missing: read the ticket and its comments, the reviewer threads, and every PR linked to the ticket in other repos, then say which outside work is needed, which is done (merged), and which is missing, and whether that explains why the PR is still open. 2) For each open thread, quote the reviewer ask and my last reply, then check the code at HEAD: if my reply promised a change that is not in the code, or the ask is still unaddressed, fix it, run the tests and lint, and commit locally. 3) Flag stale blockers in plain words, for example a bot CHANGES_REQUESTED that a later bot run superseded, a failing check that is an infra flake (rerun it with gh run rerun --failed), or a conflict with the base branch (merge it locally and resolve). 4) Draft, never post, the comment that moves the PR forward (a re-review ping naming the reviewers and what changed, or replies to threads) using the add-comment skill in draft-only mode. Finish with one short report: thread table (ask, reply, addressed yes or no), what you changed and committed, the drafted comment, and what is left for me. Never push, post, resolve threads, or merge; those stay my call. Then wait for me."
+  SEED="In-review window for $WINDOW. Read $BODY_FILE, then work through this PR on your own without asking me anything: 1) Pull the live state with gh: reviews, CI, merge state, every unresolved non-outdated review thread. Check how long the PR has been open (gh pr view --json createdAt). Open more than 7 days is a flag, not a rule, that work outside this repo may be missing: read the ticket and its comments, the reviewer threads, and every PR linked to the ticket in other repos, then say which outside work is needed, which is done (merged), and which is missing, and whether that explains why the PR is still open. If no outside work is needed, leave it out of the report entirely: no section, no line saying there is none. Whether missing outside work must land before this PR merges or can follow in a later ticket is my decision, not yours: never call it non-blocking or settle it. List it as a decision for me in a table: the work, what users get if this PR merges without it, the options. 2) For each open thread, quote the reviewer ask and my last reply, then check the code at HEAD: if my reply promised a change that is not in the code, or the ask is still unaddressed, fix it, run the tests and lint, and commit locally. 3) Flag stale blockers in plain words, for example a bot CHANGES_REQUESTED that a later bot run superseded, a failing check that is an infra flake (rerun it with gh run rerun --failed), or a conflict with the base branch (merge it locally and resolve). 4) Draft, never post, replies only to threads that still need a real answer (a reviewer question, a partial fix, or pushback) using the add-comment skill in draft-only mode. Never draft a top-level re-review ping or a recap of what changed: reviewers see new commits themselves. If no thread needs a reply, draft nothing. Finish with one short report. I read it first thing in the morning, so keep it short and to the point: tables wherever possible, a few words per cell, no prose sections, and leave out any section that would be empty. In this order: 1) TLDR: one or two plain sentences for a reader with no context, saying what this PR does and what the unpushed commits will push, with no code identifiers, file names, or thread numbers. 2) Status table, one row each: Blocking (what stops the merge right now, or none), Replies owed (every human reviewer comment I have not answered yet, from any reviewer, or none), CI, Approvals, Unpushed commits. 3) Thread table: reviewer, ask, my reply, addressed yes or no. 4) Commits table: commit, what it fixes. 5) Drafted replies: thread and draft file path. 6) Left for me: a short numbered list, most urgent first. Never push, post, resolve threads, or merge; those stay my call. Reviews can land after this window starts (a pending review stays invisible until it is submitted), so before answering any later question here about comments, threads, approvals, or merge readiness, re-pull the live state with the show-comments skill; never answer from the opening snapshot.$VERIFY_NOTE Then wait for me."
   LEFT="cd '$REPO_DIR'; ${CO}clear; exec claude --dangerously-skip-permissions '$SEED'"
 elif [ "$STATUS" = "skill" ]; then
   # An UNGUARDED claude session running the skill (e.g. /my-prs). No push/gh shim:
@@ -198,7 +216,7 @@ if [ "$STATUS" = "followup" ] || [ "$STATUS" = "inreview" ]; then
     tmux split-window -h -p 55 -t "$MAIN_PANE" -c "$REPO_DIR" "hunk diff '$REVIEW_DIFF' --exclude-untracked || exec \"\$SHELL\" -l" \
       || { echo "rtm-window.sh: split-window (hunk) failed" >&2; exit 1; }
   fi
-  tmux split-window -v -p 40 -t "$MAIN_PANE" -c "$REPO_DIR" "less -R '$PAGER_FILE'" \
+  tmux split-window -v -p 40 -t "$MAIN_PANE" -c "$REPO_DIR" "$PAGER_CMD" \
     || { echo "rtm-window.sh: split-window (pager) failed" >&2; exit 1; }
 else
   # merged / parked: pager on the right (original layout).
@@ -206,5 +224,7 @@ else
     || { echo "rtm-window.sh: split-window (pager) failed" >&2; exit 1; }
 fi
 tmux select-pane -t "$MAIN_PANE" 2>/dev/null || true
+
+"$SCRIPTS_DIR/pr-age-tag.sh" "=$SESSION:=$WINDOW"
 
 echo "rtm-window: $STATUS $SESSION:$WINDOW"
