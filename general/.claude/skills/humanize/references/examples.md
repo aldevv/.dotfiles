@@ -248,6 +248,7 @@ increment from there.
 - the fallback has a test now. still no <vendor> creds in ci, so i added fake-<vendor> tests that run list, grants, grant/revoke, create and delete through the real client. (×1)
 - decided it in `<function>`: a <parent> 404 re-checks the <item>. both gone stays `NotFound`, <item> still there fails the sync with `Internal`. <link> (×1)
 - nothing was failing, the <thing> just wasnt listed. switched to `<Constructor>()`. (×1)
+- pushed <sha>. it still goes through `orders` first so it matches the other lookups, then takes the last hop from `payments.source_id` like you suggested: <sql snippet>. change tracking on `payments` is back too. every prod key resolves, no duplicate rows (×1)
 
 ### Ticket status updates
 
