@@ -4,6 +4,9 @@ Newest first. One entry per `.claude-plugin/plugin.json` version; the pre-commit
 
 **Rollback:** find the commit that set a version with `git log --oneline -S'"version": "<X>"' -- <plugin>/.claude-plugin/plugin.json`, then `git revert <sha>` (or `git checkout <sha> -- <plugin>/<file>` for one file), bump the version, add an entry here, and reinstall (`claude plugin marketplace update <m> && claude plugin update <p>@<m>`).
 
+## 0.1.44 (2026-12-09)
+- review-isolation: reviewers and validators get an operational kit (env/credential recipe paths, login flows, tenant hosts, run commands, log tool) but still no implementation context. Test: does the line change what the agent concludes? Then leave it out.
+
 ## 0.1.43 (2026-12-05)
 - `pr-age-tag.sh`: AUTO-* windows named `<...>#<pr>` get a `@pr-age` tag (15, 20, 25...) once their PR is open over 15 days. The sweep, `rtm-window.sh` and `tmux-dispatch.sh` run it.
 - `prs-status-tray`: the bubble turns green only when a PR has a comment you haven't opened. Opening a PR row marks it seen, and a "Mark all as seen" item clears them all.
