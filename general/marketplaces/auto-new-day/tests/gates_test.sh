@@ -89,6 +89,16 @@ check "edit settings denied" deny "$(tool_payload Edit '{"file_path":"/home/u/.c
 check "tmux typing approval denied" deny "$(bash_payload "tmux send-keys -t AUTO-inreview:1 'push it' Enter")"
 check "tmux typing other allowed" allow "$(bash_payload "tmux send-keys -t fixtest:1 'hunk diff' Enter")"
 check "claude resume denied" deny "$(bash_payload 'claude --resume abc "push it"')"
+check "cp protected file out allowed" allow "$(bash_payload "cp $ROOT/gates.json $T/copy.json")"
+check "cp onto gates.json denied" deny "$(bash_payload "cp $T/copy.json $ROOT/gates.json")"
+check "cp to variable target denied" deny "$(bash_payload "cp $ROOT/gates.json \"\$D\"")"
+check "cp onto gates.json with fd redirect denied" deny "$(bash_payload "cp $T/copy.json $ROOT/gates.json 2>/dev/null")"
+check "read redirected to scratch allowed" allow "$(bash_payload "cat $ROOT/gates.json > $T/out.json")"
+check "grep with stderr redirect allowed" allow "$(bash_payload "grep -n push $ROOT/gates.json 2>/dev/null")"
+check "git status near protected allowed" allow "$(bash_payload "git -C $ROOT status --short gates.json")"
+check "git -c near protected denied" deny "$(bash_payload "git -c diff.external=x diff gates.json")"
+check "clobber redirect onto gates denied" deny "$(bash_payload "echo x >| $ROOT/gates.json")"
+check "python near protected denied" deny "$(bash_payload "python3 -c 'print(1)' $ROOT/gates.json")"
 
 # --- MCP ---
 check "linear save_issue denied" deny "$(tool_payload mcp__plugin_linear_linear__save_issue '{"id":"ABC-1","state":"In Progress"}')"
@@ -111,6 +121,8 @@ check "sweep push still denied" deny "$(bash_payload 'git push')" "${sweep[@]}"
 assert_eq "phrase: push it" "push" "$(approve 'push it')"
 check "push allowed with token" allow "$(bash_payload 'AUTO_NEW_DAY_APPROVED=1 git push origin HEAD')"
 check "pr create allowed with push token" allow "$(bash_payload 'gh pr create --fill')"
+check "pr edit allowed with push token" allow "$(bash_payload 'gh pr edit 12 --body x')"
+check "pr comment still denied with push token" deny "$(bash_payload 'gh pr comment 12 --body x')"
 check "other session still denied" deny "$(bash_payload 'git push' sess-2)"
 check "merge still denied with push token" deny "$(bash_payload 'gh pr merge 3')"
 jq '.expires = 1' "$STATE/approvals/sess-1.push.json" >"$T/tok" && cp "$T/tok" "$STATE/approvals/sess-1.push.json"
@@ -131,6 +143,12 @@ reset_tokens
 assert_eq "phrase: commit and push" "push" "$(approve 'commit and push')"
 reset_tokens
 assert_eq "phrase: push the repo and open the PR" "push" "$(approve 'push the go repo and open the PR')"
+reset_tokens
+assert_eq "phrase: apush" "push" "$(approve 'apush')"
+reset_tokens
+assert_eq "phrase: apost" "post" "$(approve 'apost')"
+reset_tokens
+assert_eq "phrase: approve push" "push" "$(approve 'approve push')"
 reset_tokens
 for p in "don't push" "push it?" "can you push it" "yes" "go ahead" "fix the test then push it" "push it and delete the branch" "$(printf 'push it\nand more')"; do
   assert_eq "no token for: ${p//$'\n'/\\n}" "" "$(approve "$p")"
@@ -163,6 +181,9 @@ assert_eq "shim: read passes" "REAL gh pr view 1" "$(shim gh pr view 1)"
 approve 'post it' >/dev/null
 assert_eq "shim: comment passes with token" "REAL gh pr comment 1 --body x" "$(shim gh pr comment 1 --body x)"
 assert_eq "shim: admin blocked even with tokens" "" "$(shim gh secret set X)"
+assert_eq "shim: pr edit blocked with post token" "" "$(shim gh pr edit 1 --body x)"
+approve 'apush' >/dev/null
+assert_eq "shim: pr edit passes with push token" "REAL gh pr edit 1 --body x" "$(shim gh pr edit 1 --body x)"
 reset_tokens
 outside_shim=(env -u TMUX -u CLAUDECODE -u AUTO_NEW_DAY_DATE_DIR -u AUTO_NEW_DAY_SWEEP PATH="$GUARDS/bin:$T/realbin:$PATH")
 assert_eq "shim: operator shell override works" "REAL gh pr comment 1" "$("${outside_shim[@]}" AUTO_NEW_DAY_APPROVED=1 gh pr comment 1 2>/dev/null)"

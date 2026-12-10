@@ -24,6 +24,7 @@ VALUE_FLAGS = {"-C", "-c", "-R", "--repo", "--git-dir", "--work-tree", "--namesp
                "-f", "-F", "--field", "--raw-field", "--input", "--jq", "-q", "--template", "-t", "--cache", "--preview"}
 SHELLS = {"bash", "sh", "zsh", "dash"}
 READONLY_CMDS = {"cat", "ls", "jq", "head", "tail", "grep", "rg", "wc", "stat", "file", "diff", "less", "bat", "echo", "printf", "test", "[", "true", "false", "cd", "pwd", "realpath", "readlink", "basename", "dirname", "date", "sort", "uniq", "cut", "tr", "column"}
+READONLY_GIT = {"status", "diff", "log", "show", "blame", "rev-parse", "ls-files"}
 PROTECTED_MARKERS = ("approvals/", "/approvals", "gates.json", "gate-hook", "inbox-hook", "install-guards", "hooks.json", "guards/own-work", "guards/review", ".claude/settings")
 OUTWARD_FALLBACK = re.compile(r"\b(git\s+push|gh\s+(pr|issue|release|api|workflow|secret|repo)|glab\s)")
 APPROVAL_WORDS = re.compile(r"\b(push|post|merge|release|approved?|send it|ship it|go ahead|yes|lgtm)\b", re.I)
@@ -285,9 +286,9 @@ def is_graphql_mutation(argv, raw, cwd):
 
 def is_readonly(argv):
     name = os.path.basename(argv[0])
+    if name == "git":
+        return is_readonly_git(argv)
     if name not in READONLY_CMDS and name not in ("find", "sed"):
-        return False
-    if any(t in (">", ">>") for t in argv):
         return False
     if name == "find" and any(t in ("-delete", "-exec", "-execdir", "-fprint", "-fprintf", "-fls") for t in argv):
         return False
@@ -296,12 +297,54 @@ def is_readonly(argv):
     return True
 
 
+def is_readonly_git(argv):
+    pos = positionals(argv)
+    return bool(pos) and pos[0] in READONLY_GIT and "-c" not in argv and not any(t.startswith("--output") for t in argv)
+
+
+def is_redirect(tok):
+    return tok.startswith(">") or tok.startswith("<")
+
+
+def is_safe_target(path):
+    return not any(c in path for c in "$`") and not any(m in path for m in PROTECTED_MARKERS)
+
+
+def redirects_are_safe(argv):
+    return all(i + 1 < len(argv) and is_safe_target(argv[i + 1]) for i, t in enumerate(argv) if t.startswith(">") or t == "<>")
+
+
+def without_redirects(argv):
+    out, skip = [], False
+    for i, tok in enumerate(argv):
+        if skip:
+            skip = False
+        elif is_redirect(tok):
+            skip = True
+        elif not (tok.isdigit() and i + 1 < len(argv) and is_redirect(argv[i + 1])):
+            out.append(tok)
+    return out
+
+
+def is_safe_copy(argv):
+    if os.path.basename(argv[0]) not in ("cp", "rsync"):
+        return False
+    if any(t in ("-t", "--target-directory") or t.startswith("--target-directory=") for t in argv):
+        return False
+    pos = positionals(without_redirects(argv))
+    return len(pos) >= 2 and is_safe_target(pos[-1])
+
+
+def is_allowed_near_protected(argv):
+    if not redirects_are_safe(argv):
+        return False
+    return is_readonly(argv) or is_safe_copy(argv) or os.path.basename(argv[0]) == "install-guards.sh"
+
+
 def bash_touches_protected(command):
     if not any(m in command for m in PROTECTED_MARKERS):
         return False
-    if re.search(r"(^|[^>&0-9])>{1,2}\s*\S", command):
-        return True
-    return not all(is_readonly(argv) or os.path.basename(argv[0]) == "install-guards.sh" for argv, _ in split_commands(command))
+    return not all(is_allowed_near_protected(argv) for argv, _ in split_commands(command))
 
 
 def path_is_protected(path, sdir):
@@ -497,8 +540,10 @@ PHRASES = [
     ((), r"commit(?: it| this| everything| the changes)?"),
     (("push",), r"push(?: it| this| that| them| everything| the (?:[\w.-]+ )?(?:branch|commits?|changes|fix|repo))?(?: (?:now|up|to origin))?"),
     (("push",), r"(?:open|create)(?: the| a)?(?: draft)? (?:pr|pull request)"),
+    (("push",), r"apush"),
     (("post",), r"(?:post|send)(?: it| them| that| this| everything| the (?:drafts?|comments?|replies|reply|review|answers?))?"),
     (("post",), r"(?:resolve|close) (?:the |all )?(?:(?:bot|review|open) )?threads?|reply to (?:the |all )?(?:threads?|comments?)"),
+    (("post",), r"apost"),
     (("merge", "release", "ticket"), r"merge(?: it| this| that| the pr| #?\d+| https://\S+/pull/\d+| [\w.-]+#\d+)?"),
     (("release",), r"release(?: it)?|cut (?:the|a) release|tag (?:the|a) release"),
     (("ticket",), r"(?:move|update) the ticket"),

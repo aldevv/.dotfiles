@@ -9,7 +9,9 @@
 #   parked   -> left pane: a plain login shell parked on the PR branch; right pane:
 #               the same pager under a "READY TO MERGE" banner. The default when
 #               guards.merge is blocked (sweep did not merge).
-#   followup / inreview: the right/bottom page is the --body-file itself (no banner),
+#   followup / inreview: claude runs /auto-new-day:inprogress or /auto-new-day:inreview
+#               with --window / --body-file [--status-file]; the flow skill holds the
+#               window rules. The right/bottom page is the --body-file itself (no banner),
 #               shaped as a run-and-verify section, then ---, then the ticket title and
 #               full description; opened in nvim (auto-reloads) when present, else less.
 #   followup -> left pane: a claude session on the branch (--dangerously-skip-
@@ -24,8 +26,9 @@
 #               the code, fixes gaps locally, drafts the next comment, then waits (never
 #               pushes or posts). Used for an own open PR with nothing actionable
 #               (or already worked by a prior sweep) so every open PR has a window.
-#   skill    -> left pane: an UNGUARDED claude session cd'd to --repo-dir running the
-#               --skill slash command (e.g. "/my-prs"); right pane: a pager under a
+#   skill    -> left pane: an UNGUARDED claude session cd'd to --repo-dir running
+#               /auto-new-day:ready-to-merge, which sets the wait-for-approval rules
+#               and then runs the --skill slash command (e.g. "/my-prs"); right pane: a pager under a
 #               "READY TO MERGE" banner listing the approved PRs (the --body-file).
 #               No write guards: this is the operator's own session, so it may merge
 #               or cut releases on command. Used for the ready-to-merge bucket when
@@ -175,11 +178,9 @@ else
 fi
 STATUS_SIDE="${BODY_FILE%.body.md}.status.md"
 READ_SIDE=""
-[ -f "$STATUS_SIDE" ] && READ_SIDE=" The sweep status table and recommended actions are in $STATUS_SIDE."
+[ -f "$STATUS_SIDE" ] && READ_SIDE="$STATUS_SIDE"
 # Claude Code's away recap prints after the closing block, so the block would not be the last thing on screen.
 NO_RECAP="--settings '{\"awaySummaryEnabled\":false}'"
-END_NOTE=" Your only report is the closing block from ~/.claude/skills/report/references/format.md (own-work kind; layout in format-example.md next to it), printed once, ending with the Merge: line from ~/.claude/skills/report/scripts/merge-state.sh and then the PR link(s). On a later answer that changes the merge state, end with just the fresh Merge: line."
-VERIFY_NOTE="$READ_SIDE$END_NOTE Keep the run-and-verify page at $BODY_FILE current: whenever you commit or verify something, rewrite its How to run and verify section (where, setup, the exact commands with an expect line holding what you actually saw, how to see the old behavior on the base commit, what is not verified and why) and leave everything from the --- line down untouched."
 
 # Left pane: LEFT for a plain pane, else PRE + INVOKE for a claude pane.
 LEFT="" PRE="" INVOKE="" STATUS_NOTE=""
@@ -188,28 +189,24 @@ if [ "$STATUS" = "merged" ]; then
   PRE="cd '$REPO_DIR'; clear; echo 'ready-to-merge: $WINDOW, PR merged. right pane has the ticket + MERGED banner.'; "
   INVOKE="$NO_RECAP"
 elif [ "$STATUS" = "followup" ]; then
-  # A claude session on the branch that finishes the item autonomously (no
-  # questions to the operator) and stops only before push / PR create / merge,
-  # which stay the operator's call. The seed must contain no single quotes.
+  # The inprogress flow (review-window mode) holds the window rules. The seed must contain no single quotes.
   CO=""
   [ -n "$BRANCH" ] && CO="git checkout '$BRANCH' 2>/dev/null; "
-  SEED="Follow-up window for $WINDOW. Read $BODY_FILE for the ticket and how to verify it${READ_SIDE:+ (status and recommended actions: $STATUS_SIDE)}; local changes are in the Hunk pane to your right. Work autonomously end to end and do not ask me anything or wait for my approval: pull the live PR state with gh (reviews, CI, merge state, open threads) instead of trusting the body file. When a PR exists: Check how long the PR has been open (gh pr view --json createdAt). Open more than 7 days is a flag, not a rule, that work outside this repo may be missing: read the ticket and its comments, the reviewer threads, and every PR linked to the ticket in other repos, then say which outside work is needed, which is done (merged), and which is missing, and whether that explains why the PR is still open. If no outside work is needed, leave it out of the report entirely: no section, no line saying there is none. Whether missing outside work must land before this PR merges or can follow in a later ticket is my decision, not yours: never call it non-blocking or settle it. List each as a Decide item in the closing block (Calls I made and Your move): the work, what users get if this PR merges without it, the options. Then re-read the ticket and its comments, resolve open questions yourself (which repo or connector the customer runs, whether another PR already covers it), run the live checks, tests, lint, and the pre-PR review skills, fix what they find, and commit locally. Stop only before git push, gh pr create, and gh pr merge.$VERIFY_NOTE"
+  SEED="/auto-new-day:inprogress --window $WINDOW --body-file $BODY_FILE${READ_SIDE:+ --status-file $STATUS_SIDE}"
   PRE="cd '$REPO_DIR'; ${CO}clear; "
   INVOKE="$NO_RECAP '$SEED'"
 elif [ "$STATUS" = "inreview" ]; then
-  # A claude session on the PR branch that does the safe local work, drafts the next step, then waits.
-  # The seed must contain no single quotes.
+  # The inreview flow (review-window mode) holds the window rules. The seed must contain no single quotes.
   CO=""
   [ -n "$BRANCH" ] && CO="git checkout '$BRANCH' 2>/dev/null; "
-  SEED="In-review window for $WINDOW. Read $BODY_FILE, then work through this PR on your own without asking me anything: 1) Pull the live state with gh: reviews, CI, merge state, every unresolved non-outdated review thread. Check how long the PR has been open (gh pr view --json createdAt). Open more than 7 days is a flag, not a rule, that work outside this repo may be missing: read the ticket and its comments, the reviewer threads, and every PR linked to the ticket in other repos, then say which outside work is needed, which is done (merged), and which is missing, and whether that explains why the PR is still open. If no outside work is needed, leave it out of the report entirely: no section, no line saying there is none. Whether missing outside work must land before this PR merges or can follow in a later ticket is my decision, not yours: never call it non-blocking or settle it. List each as a Decide item in the closing block (Calls I made and Your move): the work, what users get if this PR merges without it, the options. 2) For each open thread, quote the reviewer ask and my last reply, then check the code at HEAD: if my reply promised a change that is not in the code, or the ask is still unaddressed, fix it, run the tests and lint, and commit locally. 3) Flag stale blockers in plain words, for example a bot CHANGES_REQUESTED that a later bot run superseded, a failing check that is an infra flake (rerun it with gh run rerun --failed), or a conflict with the base branch (merge it locally and resolve). 4) Draft, never post, replies only to threads that still need a real answer (a reviewer question, a partial fix, or pushback) using the add-comment skill in draft-only mode. Never draft a top-level re-review ping or a recap of what changed: reviewers see new commits themselves. If no thread needs a reply, draft nothing. Never push, post, resolve threads, or merge; those stay my call. Reviews can land after this window starts (a pending review stays invisible until it is submitted), so before answering any later question here about comments, threads, approvals, or merge readiness, re-pull the live state with the show-comments skill; never answer from the opening snapshot.$VERIFY_NOTE Then wait for me."
+  SEED="/auto-new-day:inreview --window $WINDOW --body-file $BODY_FILE${READ_SIDE:+ --status-file $STATUS_SIDE}"
   PRE="cd '$REPO_DIR'; ${CO}clear; "
   INVOKE="$NO_RECAP '$SEED'"
 elif [ "$STATUS" = "skill" ]; then
-  # The operator's merge cockpit (e.g. /my-prs). No gh shim, but the gate hook
-  # holds merge / release / push / ticket moves until the operator types an approval here.
-  WAIT_NOTE="Ready-to-merge window opened by the morning sweep. List what is ready, then wait. Never merge a PR, cut or edit a release, push, or move or reassign a ticket on your own: do each only after I type that exact action in this window (for example merge it, or release it). A gate hook blocks those commands until I do; never try to get around it."
+  # The ready-to-merge flow sets the wait-for-approval rules, then runs $SKILL. No gh shim, but the
+  # gate hook holds merge / release / push / ticket moves until the operator types an approval here.
   PRE="cd '$REPO_DIR'; clear; "
-  INVOKE="$NO_RECAP --append-system-prompt '$WAIT_NOTE' '$SKILL'"
+  INVOKE="$NO_RECAP '/auto-new-day:ready-to-merge $SKILL'"
 else
   CO=""
   [ -n "$BRANCH" ] && CO="git checkout '$BRANCH' 2>/dev/null; "

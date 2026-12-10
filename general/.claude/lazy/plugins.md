@@ -94,9 +94,10 @@ A skill runs from the cache dir, outside any project tree, so it can't rely on c
 ## Where to keep sources
 
 - Public/shareable plugin → in dotfiles, symlinked into `~/marketplaces/` so it's versioned + synced.
-- Private plugin → a git clone under `~/marketplaces/` directly (can't go in public dotfiles).
+- Private plugin → in the private `personal` dotfiles submodule (`~/.dotfiles/personal/marketplaces/<name>`), symlinked into `~/marketplaces/`. A plain git clone under `~/marketplaces/` only for a pack shared with others (its own remote).
 - Keep global lazy docs generic; project-specific plugin notes live in that project's scope.
 
 ## My instances
 
 - **auto-new-day** — the morning-triage engine (generic) + a private work pack layered on it. Full layout, sweep specifics, and the global-vs-work doc split: [`marketplaces.md`](marketplaces.md); the design write-up is in the wiki at `notes/ai/claude/automation-plugin.md`.
+- **flow**: setup audits and the pre-push gate. Private, lives in the `personal` submodule; layout in [`marketplaces.md`](marketplaces.md).

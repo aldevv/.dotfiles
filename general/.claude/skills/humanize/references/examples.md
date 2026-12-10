@@ -300,6 +300,13 @@ increment from there.
 
 - This field was only needed for <feature>, so that's tracked in <TICKET> now. Closed <repo>#<N> and moved on to building <service> in Go. (×1)
 
+### Replies
+
+- gated it behind a checkbox, off by default (×2)
+- done. (×2)
+- empty `<field>` falls back now (×2)
+- gated per <scope>, off by default (×1)
+
 ## Anti-patterns — what NOT to post
 
 Calibration set. Each entry is something we drafted, the user rejected, and what should have shipped instead. Read this whenever a draft starts to sprawl.

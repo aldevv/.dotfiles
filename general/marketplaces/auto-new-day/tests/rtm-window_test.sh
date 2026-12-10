@@ -41,10 +41,16 @@ case "$boot" in
 esac
 assert_eq "inreview bootstrap: env, checkout, bucket status, item stem from the body file" ok "$r"
 assert_eq "inreview uses bucket_models.status" "claude --dangerously-skip-permissions --model sonnet" "$(cut -d' ' -f1-4 <<<"$inv")"
+case "$inv" in *" '/auto-new-day:inreview --window ABC-1-repo#1 --body-file $D/inreview-ABC-1.body.md'") r=ok ;; *) r="$inv" ;; esac
+assert_eq "inreview runs the inreview flow with window and body file" ok "$r"
 assert_eq "inreview window has claude, pager panes" 2 "$(tmux list-panes -t '=fixtest-rtm:=ABC-1-repo#1' | wc -l)"
 
 rtm --session fixtest-rtm --window 'ABC-2-repo' --repo-dir "$S/repo" --status followup --body-file "$D/followup-ABC-2.body.md" >/dev/null
 assert_eq "followup without a bucket model gets none" "claude --dangerously-skip-permissions --settings" "$(line ABC-2-repo 5 | cut -d' ' -f1-3)"
+echo "| Status |" >"$D/followup-ABC-2.status.md"
+rtm --session fixtest-rtm --window 'ABC-2-repo' --repo-dir "$S/repo" --status followup --body-file "$D/followup-ABC-2.body.md" >/dev/null
+case "$(line ABC-2-repo 5)" in *" '/auto-new-day:inprogress --window ABC-2-repo --body-file $D/followup-ABC-2.body.md --status-file $D/followup-ABC-2.status.md'") r=ok ;; *) r="$(line ABC-2-repo 5)" ;; esac
+assert_eq "followup runs the inprogress flow, passes the status sidecar" ok "$r"
 case "$(line ABC-2-repo 4)" in *"--bucket 'followup' --item-prefix '$D/followup-ABC-2'"*) r=ok ;; *) r=bad ;; esac
 assert_eq "followup bucket key and stem" ok "$r"
 
@@ -52,10 +58,10 @@ rtm --session fixtest-rtm-merge --window ready-to-merge --repo-dir "$S/repo" --s
   --body-file "$S/state/dates/2026-01-02/approved.md" --out-dir "$S/state/dates/2026-01-02" >/dev/null
 inv=$(line ready-to-merge 5)
 case "$inv" in
-  "claude --dangerously-skip-permissions --model haiku "*"--append-system-prompt '"*"Never merge a PR"*"until I do"*"' '/fake-prs'") r=ok ;;
+  "claude --dangerously-skip-permissions --model haiku "*"'/auto-new-day:ready-to-merge /fake-prs'") r=ok ;;
   *) r="$inv" ;;
 esac
-assert_eq "skill window: ready-to-merge model, waits for a typed approval, runs the skill" ok "$r"
+assert_eq "skill window: ready-to-merge model, runs the ready-to-merge flow with the skill" ok "$r"
 case "$(line ready-to-merge 4)" in
   *"--date-dir '$S/state/dates/2026-01-02' --profile review --bucket 'ready-to-merge' --item-prefix '$D/ready-to-merge'"*) r=ok ;;
   *) r=bad ;;
