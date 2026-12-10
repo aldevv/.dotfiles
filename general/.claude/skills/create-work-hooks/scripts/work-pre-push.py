@@ -155,8 +155,6 @@ def gate(cwd, sources, state):
         deny("Blocked: couldn't resolve the directory this push runs in (an unexpanded variable in `cd` or `-C`). Use a literal path.")
     if state.get("xargs"):
         deny("Blocked: a push under xargs takes its refs from stdin, so they can't be checked. Run `git push origin <branch>` directly.")
-    if state["history_changed"]:
-        deny("Blocked: this command changes the branch (commit, checkout, pull...) before pushing, so the pushed commit can't be checked yet. Run the push as its own command.")
     root = git(cwd, "rev-parse", "--show-toplevel")
     if root is None:
         if is_under_work(cwd):
@@ -164,6 +162,8 @@ def gate(cwd, sources, state):
         return
     if not is_under_work(root):
         return
+    if state["history_changed"]:
+        deny("Blocked: this command changes the branch (commit, checkout, pull...) before pushing, so the pushed commit can't be checked yet. Run the push as its own command.")
     flag_dir = FLAG_BASE / hashlib.sha1(root.encode()).hexdigest()[:16]
     for src in sources:
         sha = git(root, "rev-parse", "--verify", "--quiet", f"{src}^{{commit}}")

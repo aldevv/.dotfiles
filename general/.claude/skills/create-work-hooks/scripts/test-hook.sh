@@ -49,6 +49,7 @@ run allow "$A" "$G status"
 run allow "$A" "$G stash push -m x"
 run allow "$P" "$G push"
 run allow "$A" "$G push origin --delete old"
+run allow "$H" "cd $P && $G commit -q --allow-empty -m x && $G pull && $G push"
 run deny "$A" "$G push --all"
 run deny "$A" "$G push" WORK_HOOKS_CHILD=1
 run deny "$P" "$G push" WORK_HOOKS_CHILD=1
