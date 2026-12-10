@@ -1,0 +1,1 @@
+{"schemaVersion":2,"items":{"ABC-1":{"prUrl":"https://github.com/acme/repo-a/pull/1 https://github.com/acme/repo-x/pull/5"},"ABC-2":{"prUrl":"https://github.com/acme/repo-x/pull/6","extraPrUrls":["https://github.com/acme/repo-x/pull/7"]}},"reviewedPRs":{}}

@@ -1,0 +1,5 @@
+inreview|ABC-1|ABC-1-repo-x#11|/w/repo-x|/pack:fix|--recheck ABC-1|https://github.com/acme/repo-x/pull/11|Fix the thing|https://tracker.example/ABC-1
+inprogress|ABC-2|ABC-2-repo-y|/w/repo-y|/pack:impl|ABC-2||Add the thing|https://tracker.example/ABC-2
+inreview-others|https://github.com/acme/repo-a/pull/7|repo-a#7|/w/repo-a/pr-7|/pack:review|https://github.com/acme/repo-a/pull/7|https://github.com/acme/repo-a/pull/7|review|
+inreview-others|https://github.com/acme/repo-b/pull/8|repo-b#8|/w/repo-b/pr-8|/pack:review|https://github.com/acme/repo-b/pull/8|https://github.com/acme/repo-b/pull/8|review|
+inreview-others|https://github.com/acme/repo-c/pull/9|repo-c#9|/w/repo-c/pr-9|/pack:review|https://github.com/acme/repo-c/pull/9|https://github.com/acme/repo-c/pull/9|review|

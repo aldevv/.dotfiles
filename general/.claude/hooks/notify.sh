@@ -42,6 +42,16 @@ if [[ "$event" == "toggle-done" ]]; then
 fi
 [[ "$event" == "stop" && -e "$done_muted_file" ]] && exit 0
 
+# Unattended auto-new-day windows would flood the desktop with one Done per turn.
+if [[ "$event" == "stop" ]]; then
+  [[ -n "${AUTO_NEW_DAY_DATE_DIR:-}" ]] && exit 0
+  if [[ -n "${TMUX:-}" && -n "${TMUX_PANE:-}" ]] && command -v tmux >/dev/null 2>&1; then
+    case "$(tmux display-message -p -t "$TMUX_PANE" '#S' 2>/dev/null || true)" in
+      AUTO-*) exit 0 ;;
+    esac
+  fi
+fi
+
 tmux_info=""
 if [[ -n "${TMUX:-}" && -n "${TMUX_PANE:-}" ]] && command -v tmux >/dev/null 2>&1; then
   session="$(tmux display-message -p -t "$TMUX_PANE" '#S' 2>/dev/null || true)"

@@ -4,6 +4,15 @@ Newest first. One entry per `.claude-plugin/plugin.json` version; the pre-commit
 
 **Rollback:** find the commit that set a version with `git log --oneline -S'"version": "<X>"' -- <plugin>/.claude-plugin/plugin.json`, then `git revert <sha>` (or `git checkout <sha> -- <plugin>/<file>` for one file), bump the version, add an entry here, and reinstall (`claude plugin marketplace update <m> && claude plugin update <p>@<m>`).
 
+## 0.1.48 (2026-12-10)
+- Own-work closing blocks drop the ready/not-ready verdict (push state lives in `## Your move` and `Merge:`), and the `Merge:` line is now the last line of every block.
+- `format pdf` (or `--pdf`, or asking for a PDF) renders the closing-block example to a PDF and opens it.
+- One closing block for every dispatched window: `dispatch-closing.md` section 2 and the `rtm-window.sh` seed now point at the report skill's `format.md` + `format-example.md` instead of restating a shape. `## Decisions made` is now `## Calls I made`.
+- `format [less|nvim|pdf]` argument: opens the closing-block example (same viewer as `/report format`) and stops.
+
+## 0.1.47 (2026-12-10)
+- Step 3 finds every linked PR: the PR set is resolved live each sweep (never reused from `state.json`) and unioned with the new `scripts/linked-prs.sh <ITEM>`, which lists your open PRs naming the item key in title or branch. A companion PR opened after the last sweep was being missed.
+
 ## 0.1.46 (2026-12-09)
 - review-isolation: generic wording for the dev-env lazy file (domain-neutral check passes).
 

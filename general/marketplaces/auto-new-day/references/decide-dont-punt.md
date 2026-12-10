@@ -4,7 +4,7 @@ When a run hits a fork it could hand to the operator (a reviewer comment you mig
 
 1. Run every check you have before calling a point "unvalidated": official docs, a live or mock repro of the exact case, the runtime code path, and a second agent tasked to CONFIRM the side you lean against.
 2. Decide and act: change the code, or keep it and draft the reply that explains why with the doc link.
-3. Report the decision with its evidence level (`~/.claude/rules/review.md`) and the checks behind it, as a row in the closing report's `## Decisions made` table (`~/.claude/skills/report/references/format.md` Variant B item 2a). Escalate only what's left: the one open question, your recommended answer, and what you tried.
+3. Report the decision with its evidence level (`~/.claude/rules/review.md`) and the checks behind it, as a line in the closing block's `## Calls I made` (`~/.claude/skills/report/references/format.md`). Escalate only what's left: the one open question, your recommended answer, and what you tried.
 
 One check and "couldn't validate, you decide" is a punt. A scope or ownership question stays the operator's even with full evidence: draft the ask with the evidence, leave the send to them.
 

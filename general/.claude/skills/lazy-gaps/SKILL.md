@@ -32,9 +32,9 @@ Do NOT use for:
 | PR URL | `https://github.com/acme/widget-api/pull/29` | `gh pr view` + `gh api .../pulls/<n>/comments` |
 | Ticket URL | `https://tracker.example.com/issue/ENG-1491` | the ticket body + comments via the tracker's MCP |
 | Free text | `404 on delete should count as success. Validate config flags at startup.` | one item per line / semicolon |
-| Empty | (nothing) | ask the operator for items |
+| Empty | (nothing) | interactive: ask the operator for items. Unattended: return "no items" and stop |
 
-If the source contains items the skill can't normalize into a one-line statement (vague rambling, multiple ideas per line), ask the operator to restate before continuing.
+If the source contains items the skill can't normalize into a one-line statement (vague rambling, multiple ideas per line), ask the operator to restate before continuing. Unattended (see below): drop those items and say so in the report; if none are left, return "no items".
 
 `<scope>` controls which rule files the audit walks:
 
@@ -58,6 +58,20 @@ Callers that always run inside the workspace tree pass `scope=work`.
 | Universal (any codebase, any employer) | global `~/.claude/lazy/**` |
 
 The named target receives only the items that belong in it. A run that writes every lesson into the one file the caller named, and audits nothing else, is the failure this rule prevents.
+
+## CRITICAL: unattended mode (`$AUTO_NEW_DAY_DATE_DIR` set, or an `AUTO-` tmux session)
+
+Parallel unattended windows must not rewrite the shared rule files, so this mode edits nothing under any `.claude/` tree and asks nothing. Run steps 1 to 4 as usual (the audit is read-only), then instead of steps 5 and 6 write the plan to `$AUTO_NEW_DAY_DATE_DIR/lazy-proposals/<id>.md` (`<id>` is the ticket or PR id from the source, else a timestamp). One block per KEEP or COVERED-BUT-WRONG item:
+
+```
+## <one-line rule>
+- target: <file path>
+- section: <existing heading to append under, or "new file" with its Read-when trigger>
+- text: <the exact trimmed text to add, or old text -> new text for a rewrite>
+- why: <audit result and tier, one line>
+```
+
+Skip `claude-md-save` and every `Edit` or `Write` on rule files. Report the proposals file path and the counts. A later consolidation pass by the operator, or an interactive session, applies them. Empty or unclear source: return "no items" and write no file.
 
 ## Workflow
 
@@ -170,7 +184,7 @@ Creating a new lazy file is NOT on its own a reason to ask. Pick the filename an
 
 When one of those fires, ask ONE `AskUserQuestion` covering just the contested items and apply the rest regardless. Never block the whole batch on one uncertain entry.
 
-**Never ask when dispatched under an `AUTO-` tmux session** (`AUTO-inreview`, `AUTO-inprogress`, `AUTO-inreview-others`, `AUTO-ready-to-merge`), or when `$AUTO_NEW_DAY_DATE_DIR` is set. These run unattended and a question blocks the dispatch forever. Detect with `tmux display-message -p '#S' 2>/dev/null` and match `^AUTO-`. In that mode even the narrow judgment-call cases above get auto-applied; note them in the report as needing review.
+**Never ask when dispatched under an `AUTO-` tmux session** (and in that mode write proposals instead of editing, see the unattended section above) (`AUTO-inreview`, `AUTO-inprogress`, `AUTO-inreview-others`, `AUTO-ready-to-merge`), or when `$AUTO_NEW_DAY_DATE_DIR` is set. These run unattended and a question blocks the dispatch forever. Detect with `tmux display-message -p '#S' 2>/dev/null` and match `^AUTO-`. In that mode even the narrow judgment-call cases above get auto-applied; note them in the report as needing review.
 
 ### 6. Apply edits
 
@@ -184,7 +198,7 @@ Invoke `claude-md-save` once per NOT-COVERED-KEEP item with the trimmed rule tex
 
 After every edit (delegated or direct), confirm the file still parses: the lazy-index entry exists if a new file was added, the `**Read when**` trigger is grammatical, no broken markdown fences.
 
-Do NOT commit. `$WORK/.claude/` is not a git repo, so work-scope edits are live once written; never tell the operator to commit them. Only repo-local lazy files (inside a real git checkout) have a commit for the operator to own.
+Do NOT commit. Work-scope edits are live once written; `$WORK/.claude/` is a local-only git repo (no remote) kept so edits can be diffed and rolled back, never tell the operator to commit or push it. Repo-local lazy files (inside a real git checkout) have a commit for the operator to own.
 
 ### 7. Report
 

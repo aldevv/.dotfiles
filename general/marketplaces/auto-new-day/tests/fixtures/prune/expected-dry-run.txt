@@ -1,0 +1,5 @@
+rm -rf STATE/dates/2026-01-10/logs
+gzip -9 STATE/dates/2026-02-01/logs/a.log
+gzip -9 STATE/dates/2026-02-01/logs/b.log
+rotate 1 closed-windows.md entries from 2025-12 -> closed-windows/2025-12.md
+rotate 1 closed-windows.md entries from 2026-01 -> closed-windows/2026-01.md

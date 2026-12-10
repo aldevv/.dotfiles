@@ -30,8 +30,17 @@
 
 set -u
 
+INPUT=$(cat)
+
+# Gate before the log file exists: the Bash matcher fires on every command.
+tool_cmd=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // ""' 2>/dev/null || true)
+if ! printf '%s' "$tool_cmd" | grep -qE '(^|[[:space:]]|[;&|]|&&|\|\|)(git[[:space:]]+push|gh[[:space:]]+pr[[:space:]]+create|glab[[:space:]]+mr[[:space:]]+create)([[:space:]]|$)'; then
+  exit 0
+fi
+
 LOG_DIR="$HOME/.claude/hooks/logs"
 mkdir -p "$LOG_DIR"
+find "$LOG_DIR" -type f -name 'pr-watch-*.log' -mtime +7 -delete 2>/dev/null || true
 LOG="$LOG_DIR/pr-watch-$(date +%Y%m%d-%H%M%S)-$$.log"
 exec >>"$LOG" 2>&1
 
@@ -49,8 +58,6 @@ fi
 
 echo "=== pr-watch.sh started at $(date -Iseconds) ==="
 echo "PWD: $(pwd)"
-
-INPUT=$(cat)
 
 # shellcheck source=lib/pr-watch/pr-watch-prelude.sh
 . "$HOME/.claude/hooks/lib/pr-watch/pr-watch-prelude.sh"

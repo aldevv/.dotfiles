@@ -56,6 +56,28 @@ After a good reconnect, cancel the fallback: `$s/remote-run.sh "$session" 'taskk
 
 A timed drop works the same way: `start "tvsafety" cmd /c "netsh wlan disconnect & timeout /t 300 & netsh wlan connect name=<ssid>"`.
 
+## Transferring a file to the remote
+
+Do NOT push a long file with `xdotool type` (or chunked `echo ... >> file`). Over a
+laggy link `type` drops characters and the input queue backs up for minutes, so
+later commands stall behind the half-typed ones. If it stalls, disconnect and
+reconnect (`wmctrl -ic $session`, close the "Sponsored session" dialog that
+follows, then `connect.sh` again): that flushes the stuck queue.
+
+For anything past a few hundred characters, upload on your machine and `curl` it
+down on the remote in one short command (Windows 10+ ships `curl.exe`):
+
+```bash
+raw=$(gh api gists/$(basename $(gh gist create --desc tmp file.py | grep -oE 'https://\S+')) --jq '.files["file.py"].raw_url')
+curl -s "$raw" -o /tmp/rt && cmp -s file.py /tmp/rt && echo ok   # verify roundtrip first
+```
+
+Then on the remote: `curl -s -o %USERPROFILE%\dir\file.py "<raw>"`. A secret gist's
+raw URL needs no auth to fetch; delete the gist after (`gh gist delete <id>`).
+tmpfiles.org works without an account but its `/dl/` link serves an interstitial;
+0x0.st, clbin, envs.sh and paste.rs were dead or parked (Dec 2026), so prefer gist.
+Keep nothing private in the paste.
+
 ## Other
 
 - Run `bw` writes (`sync`, `edit`, `create`) with `run_in_background`: on a slow link they take minutes and the foreground call looks frozen.

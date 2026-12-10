@@ -2,14 +2,17 @@
 # PreToolUse hook for Write / Edit / NotebookEdit.
 #
 # Tracks which lazy files (under any .claude/lazy/ in scope) Claude has loaded
-# this session. Reminder fires while at least one lazy file is still unloaded,
-# and lists the unloaded ones so the next edit can pull them in if a trigger
-# applies. PostToolUse (lazy-track-read.sh) records loads; PreCompact
-# (lazy-scan-reset.sh) wipes the per-session state.
+# this session. Reminder fires once per session per directory while at least one
+# lazy file is still unloaded, and lists the unloaded ones so the next edit can
+# pull them in if a trigger applies. Silent in unattended auto-new-day runs.
+# PostToolUse (lazy-track-read.sh) records loads; PreCompact (lazy-scan-reset.sh)
+# wipes the per-session state.
 #
 # Scope: walk cwd -> / collecting every `.claude/lazy/**/*.md`, plus
 # $HOME/.claude/lazy if cwd is outside $HOME.
 set -euo pipefail
+
+[[ -n "${AUTO_NEW_DAY_DATE_DIR:-}" ]] && exit 0
 
 input=$(cat)
 
@@ -26,6 +29,10 @@ else
 fi
 
 state_dir="$HOME/.cache/claude-lazy-reminder/$sid"
+reminded_marker="$state_dir/.reminded-$(printf '%s' "$cwd" | md5sum | cut -c1-12)"
+
+# Once per session per directory; PreCompact wipes the state dir so it re-fires after a compaction.
+[[ -f "$reminded_marker" ]] && exit 0
 
 # Migration: legacy state was a regular file at this path. Promote to a dir.
 [[ -f "$state_dir" ]] && rm -f "$state_dir"
@@ -63,6 +70,7 @@ done
 
 # Slow path.
 mkdir -p "$state_dir"
+touch "$reminded_marker"
 
 # GC stale session dirs (>7 days).
 find "$HOME/.cache/claude-lazy-reminder" -mindepth 1 -maxdepth 1 -type d -mtime +7 \

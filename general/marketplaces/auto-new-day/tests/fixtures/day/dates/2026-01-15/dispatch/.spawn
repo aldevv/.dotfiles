@@ -1,0 +1,5 @@
+AUTO-inreview|ABC-1-repo-x#11|/w/repo-x|bootstrap|claude --dangerously-skip-permissions "/pack:fix --recheck ABC-1"
+AUTO-inprogress|ABC-2-repo-y|/w/repo-y|bootstrap|claude --model sonnet --dangerously-skip-permissions "/pack:impl ABC-2"
+AUTO-inreview-others|repo-a#7|/w/repo-a/pr-7|bootstrap|claude --dangerously-skip-permissions "/pack:review https://github.com/acme/repo-a/pull/7"
+AUTO-inreview-others|repo-b#8|/w/repo-b/pr-8|bootstrap|claude --dangerously-skip-permissions "/pack:review https://github.com/acme/repo-b/pull/8"
+AUTO-inreview-others|repo-c#9|/w/repo-c/pr-9|bootstrap|claude --dangerously-skip-permissions "/pack:review https://github.com/acme/repo-c/pull/9"
