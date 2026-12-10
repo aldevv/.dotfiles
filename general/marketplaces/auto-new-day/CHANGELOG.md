@@ -4,6 +4,63 @@ Newest first. One entry per `.claude-plugin/plugin.json` version; the pre-commit
 
 **Rollback:** find the commit that set a version with `git log --oneline -S'"version": "<X>"' -- <plugin>/.claude-plugin/plugin.json`, then `git revert <sha>` (or `git checkout <sha> -- <plugin>/<file>` for one file), bump the version, add an entry here, and reinstall (`claude plugin marketplace update <m> && claude plugin update <p>@<m>`).
 
+## 0.1.54 (2026-12-10)
+- Review rules moved from `~/.claude/rules/review.md` to the lazy file `~/.claude/lazy/review.md`; skill references updated.
+
+## 0.1.53 (2026-12-10)
+- Closing blocks end with the PR link(s) after `Merge:` (window prompts, dispatch contract, `closing-digest.sh`).
+
+## 0.1.52 (2026-12-10)
+- `format` opens the closing-block example in mdp by default; `format pdf` opens only the PDF.
+
+## 0.1.51 (2026-12-10)
+- Findings drop the `✓N` verifier count; each carries its evidence level and a `checked:` pointer to what was run or read (pr-code-review, fix-bug, impl, review-isolation).
+- Closing blocks are saved and checked by the report skill's global Stop hook (`closing-hook.py`) into `~/reports/<date>/[<status>/]<item>/closing.md`, next to that item's `evidence/`; the plugin's own `stop-closing-block.py` is removed. `closing-digest.sh` reads the new location.
+
+## 0.1.50 (2026-12-10)
+- Headless sweep: `run-sweep.sh` runs `claude -p` with turn/budget caps (`caps.sweep_*`), a timeout and an idle watchdog, writes a `warnings:` section and notifies on failure or a missing report, then resumes the session in the same pane, which stays open. Launcher and systemd units call it; `preflight.sh` checks more before claude starts.
+- Before claude starts, `run-sweep.sh` runs `state.sh migrate` (idempotent) and the new `legacy-cleanup.sh`, which moves dead legacy state (old per-ticket guards, `guards-reviews/`, top-level `dispatch/`, an empty `sweep.log`, `*.bak` older than 7 days) into `<state_dir>/attic/<date>/`. Never deletes.
+- State in code: `state.sh` (per-item set/get/fail/done under flock, schemaVersion 2 with `.items`), `reconcile.sh` (failed.json for lost workers, monthly metrics), `day-status.sh` (`dates/<DATE>-outcomes.md`), `prune-state.sh` (log retention, closed-windows rotation). `state-write.sh`, `mark_done.sh` and `reset-ticket.sh` work on both layouts; a legacy write onto a migrated file is folded into `.items`.
+- Triage in scripts: `triage.sh` defers an in-progress item blocked by an unresolved ticket (`--relations`) and ignores stale fallback markers (`--updated-at`); new `rank-reviews.sh`, `pr-union.sh`, `discover.sh`. The new-day skill now calls them, prints the outcomes file on `--show`, and runs reconcile + day-status at the end of the sweep.
+- Gates: one declared list in `gates.json`, enforced by the `gate-hook.py` PreToolUse hook in AUTO windows. Approval comes only from the operator typing the action in the window (UserPromptSubmit token, 30 min); `AUTO_NEW_DAY_APPROVED` no longer counts there. New `inbox-hook.py` hands prs-status events to a window when its turn ends.
+- Dispatch: `trust-gate.sh` answers the folder-trust dialog only for repos with no `.claude/` or `.mcp.json` changes, `window-watchdog.sh` writes blocked.md for a stalled window, `bootstrap-window.sh` allows a worktree `.envrc` identical to the main one, `tmux-dispatch.sh` adds the profile's `bucket_models` model and skips launch when blocked. `bootstrap-window.sh --item-prefix` and `AUTO_NEW_DAY_ITEM_PREFIX` name the blocked.md stem.
+- `rtm-window.sh`: claude panes now start through bootstrap + tmux-dispatch (AUTO env so the gates apply, trust gate, watchdog, `bucket_models` keys `status` / `followup` / `ready-to-merge`), and skip the launch when the item's blocked.md has a reason. The ready-to-merge window waits for a typed approval before any merge, release, push or ticket move.
+- Stop hook appends each blocked operator question to the item's blocked.md (also when it lets a second ask through), so the outcomes show a waiting window. SessionStart context is per bucket (`session_context_files_by_bucket`).
+- new-day skill: headless-run section, approval-token model instead of the env override, reassign ban scoped to the sweep and its windows acting on their own. fix-bug: unattended runs record questions in blocked.md and continue; no auto-commit unless the caller's contract says commit locally.
+- Approvers come from `<state_dir>/approvers.json` when a pre-sweep hook resolved them today, else the profile. The report lists `<state_dir>/needs-creds.json` entries in a `## Needs credentials` table.
+- `gc-stale-windows.sh` never touches `AUTO-new-day` / `AUTO-new-day-prev-*`, and keeps a window named by a recent `dispatch/*.loop.json` (a live /loop). `GC_TODAY` overrides today for tests.
+- review-isolation section 5: use the domain pack's severe-record script when it has one.
+
+## 0.1.49 (2026-12-10)
+- Closing-format review fixes: status/follow-up seeds no longer ask for a second report (decisions go to Calls I made / Your move); dispatched windows start with recaps off so `Merge:` stays the last line; pr-code-review skips its own findings table and Step 9 wrap (and its approve percentage) under dispatch.
+- New `stop-closing-block.py` Stop hook saves each window's block to `$D/<KEY>.closing.md` and checks it with the report skill's `check-block.py`; new `closing-digest.sh` shows every window's header, next move and `Merge:` on one screen.
+- `Merge:` comes from the report skill's `merge-state.sh`.
+
+## 0.1.48 (2026-12-10)
+- Own-work closing blocks drop the ready/not-ready verdict (push state lives in `## Your move` and `Merge:`), and the `Merge:` line is now the last line of every block.
+- `format pdf` (or `--pdf`, or asking for a PDF) renders the closing-block example to a PDF and opens it.
+- One closing block for every dispatched window: `dispatch-closing.md` section 2 and the `rtm-window.sh` seed now point at the report skill's `format.md` + `format-example.md` instead of restating a shape. `## Decisions made` is now `## Calls I made`.
+- `format [less|nvim|pdf]` argument: opens the closing-block example (same viewer as `/report format`) and stops.
+
+## 0.1.47 (2026-12-10)
+- Step 3 finds every linked PR: the PR set is resolved live each sweep (never reused from `state.json`) and unioned with the new `scripts/linked-prs.sh <ITEM>`, which lists your open PRs naming the item key in title or branch. A companion PR opened after the last sweep was being missed.
+
+## 0.1.46 (2026-12-09)
+- review-isolation: generic wording for the dev-env lazy file (domain-neutral check passes).
+
+## 0.1.45 (2026-12-09)
+- `dispatch-done.sh write --started-at <iso>` records `startedAt`, so a later recheck can use the run's start as its cutoff.
+- dispatch-resume: the snippet reads the sweep's `AUTO_NEW_DAY_FORCE`, skips the fast-path for `--recheck` in the same Step 0, and passes `STARTED_AT` to the manifest write.
+- dispatch-closing: drop the false "symlinked" claim; domain packs may keep their own copy.
+
+## 0.1.44 (2026-12-09)
+- review-isolation: reviewers and validators get an operational kit (env/credential recipe paths, login flows, tenant hosts, run commands, log tool) but still no implementation context. Test: does the line change what the agent concludes? Then leave it out.
+
+## 0.1.43 (2026-12-05)
+- `pr-age-tag.sh`: AUTO-* windows named `<...>#<pr>` get a `@pr-age` tag (15, 20, 25...) once their PR is open over 15 days. The sweep, `rtm-window.sh` and `tmux-dispatch.sh` run it.
+- `prs-status-tray`: the bubble turns green only when a PR has a comment you haven't opened. Opening a PR row marks it seen, and a "Mark all as seen" item clears them all.
+- `new-day`: a same-day re-run also restores missing in-review and follow-up windows, without re-spawning workers that already have a `done.json`.
+
 ## 0.1.42 (2026-12-01)
 - Reviewers ask the redundancy question: does a new retry/backoff, cache, limiter, or lock duplicate a pinned dependency (review-isolation.md section 1). fix-bug plan review R6 treats a ticket-prescribed mechanism as a hypothesis.
 

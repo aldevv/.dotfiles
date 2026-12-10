@@ -1,0 +1,1 @@
+{"blockedBy":[{"key":"ABC-1","statusType":"completed","prs":[]},{"key":"ABC-2","prs":[{"url":"u","state":"MERGED"}]}],"parent":{"key":"ABC-0","prs":[{"url":"u2","state":"MERGED"}]}}

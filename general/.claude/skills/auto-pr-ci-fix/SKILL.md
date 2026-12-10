@@ -1,6 +1,6 @@
 ---
-name: auto-pr-ci-fix
-description: Single-shot, minimal CI failure fixer for a PR/MR. Spawned by the `pr-watch` PostToolUse hook in a fresh tmux window inside a throwaway git worktree on a `ci-fix-<short_sha>` branch. Trigger on `/auto-pr-ci-fix` (the hook's first user message starts with this), or when the user explicitly asks for "a minimal CI fix", "fix the failing CI on this branch", "the CI watcher fired, fix it". Do NOT invoke manually unless you are inside a `ci-fix-*` worktree spawned by `pr-watch`, the skill assumes the worktree, the throwaway branch, and the context block that the hook injects. Sibling: `auto-pr-comment-fix` handles automated review-bot feedback, not CI red builds.
+name: "auto-pr-ci-fix"
+description: "Single-shot, minimal CI failure fixer for a PR/MR. Spawned by the `pr-watch` PostToolUse hook in a fresh tmux window inside a throwaway git worktree on a `ci-fix-<short_sha>` branch. Trigger on `/auto-pr-ci-fix` (the hook's first user message starts with this), or when the user explicitly asks for \"a minimal CI fix\", \"fix the failing CI on this branch\", \"the CI watcher fired, fix it\". Do NOT invoke manually unless you are inside a `ci-fix-*` worktree spawned by `pr-watch`, the skill assumes the worktree, the throwaway branch, and the context block that the hook injects. Sibling: `auto-pr-comment-fix` handles automated review-bot feedback, not CI red builds."
 argument-hint: "The hook injects a context block (URL, Platform, Commit, Failing, Worktree, Fix branch, Main checkout, PR branch, Hook log, Log command). If invoked manually, paste an equivalent block."
 ---
 

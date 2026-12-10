@@ -29,31 +29,13 @@ mkdir -p "$HOME/.cache/hunk" && \
   > "$HOME/.cache/hunk/state.json"
 ```
 
-Then patch `$HOME/.claude/settings.json` to add the two PreToolUse matchers. **Delegate to the `update-config` skill** for the actual JSON edit — it's the canonical handler for `settings.json` mutations and knows the merge rules. Pass it the two matchers to add:
-
-- Matcher `Bash(gh pr create:*)` → command `$HOME/.claude/hooks/hunk-pre-pr.sh`
-- Matcher `Bash(glab mr create:*)` → command `$HOME/.claude/hooks/hunk-pre-pr.sh`
-
-If `update-config` isn't available in the session, edit `settings.json` directly. The target shape:
+Then add the hook to `$HOME/.dotfiles/general/.claude/my-settings.json` (cross-machine) and apply it with `~/.claude/skills/sync-dotfiles/scripts/apply-my-settings.sh`. A hook `matcher` matches the tool name only: `Bash(gh pr create:*)` in `matcher` never fires. The script already checks the command itself (it only acts on `gh pr create` / `glab mr create`), so append it to the existing `"matcher": "Bash"` block:
 
 ```json
-{
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Bash(gh pr create:*)",
-        "hooks": [{"type": "command", "command": "$HOME/.claude/hooks/hunk-pre-pr.sh"}]
-      },
-      {
-        "matcher": "Bash(glab mr create:*)",
-        "hooks": [{"type": "command", "command": "$HOME/.claude/hooks/hunk-pre-pr.sh"}]
-      }
-    ]
-  }
-}
+{"type": "command", "command": "$HOME/.claude/hooks/hunk-pre-pr.sh", "timeout": 30}
 ```
 
-If a matcher entry for `Bash(gh pr create:*)` (or the glab equivalent) already exists, append to its `hooks` array instead of duplicating the matcher object.
+If there's no `Bash` block yet, add `{"matcher": "Bash", "hooks": [<the entry above>]}` under `hooks.PreToolUse`.
 
 ## On "No"
 

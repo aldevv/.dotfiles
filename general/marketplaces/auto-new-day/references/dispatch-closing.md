@@ -1,14 +1,14 @@
 # Dispatch closing contract — context pager pane + closing report
 
-Single source of truth for the two end-of-run behaviors every auto-new-day-dispatched skill owes the operator: a **context pager pane** and a **closing report block**. Symlinked into each dispatched skill's `references/` dir (same as `dispatch-resume.md`). The auto-new-day dispatch sends a bare slash (`/<skill> <url>`); the skill self-applies everything here from the `$AUTO_NEW_DAY_*` env, so nothing is injected into the tmux window.
+The engine's copy of the two end-of-run behaviors every auto-new-day-dispatched skill owes the operator: a **context pager pane** and the **closing block**. The engine's generic skills read this copy; a domain pack keeps one extended copy of its own. The block's shape is not defined here: it is `~/.claude/skills/report/references/format.md`. The auto-new-day dispatch sends a bare slash (`/<skill> <url>`); the skill self-applies everything here from the `$AUTO_NEW_DAY_*` env, so nothing is injected into the tmux window.
 
 ## When this runs
 
-ONLY when the skill is running under an auto-new-day dispatch, i.e. `$AUTO_NEW_DAY_DATE_DIR` is set. Skip the whole file for manual/interactive invocations (the operator is present; no pager, no machine-readable closing block needed).
+ONLY when the skill is running under an auto-new-day dispatch, i.e. `$AUTO_NEW_DAY_DATE_DIR` is set. Skip the whole file for manual/interactive invocations (the operator is present; no pager. The skill still prints the closing block per its own steps).
 
 Two profiles, keyed by which env var the bootstrap exported:
-- **own-work** (`$AUTO_NEW_DAY_TICKET` set) — the pack's wrapper skills. Pager is built from the Linear ticket; closing block is `## Changes made`.
-- **review** (`$AUTO_NEW_DAY_WINDOW` set) — the review wrapper skill. Pager is built from the PR + linked ticket; closing block is `## Review verdict`.
+- **own-work** (`$AUTO_NEW_DAY_TICKET` set) — the pack's wrapper skills. Pager is built from the Linear ticket; closing block is the own-work kind.
+- **review** (`$AUTO_NEW_DAY_WINDOW` set) — the review wrapper skill. Pager is built from the PR + linked ticket; closing block is the review kind.
 
 Do these as the FINAL steps of the run, AFTER `/report` (own-work) or the answer-draft pane is open (review — `the review wrapper skill` never posts and never asks to post; see its "CRITICAL: Close model").
 
@@ -39,62 +39,16 @@ tmux select-pane -t "$CLAUDE_PANE"
 
 `-t "$CLAUDE_PANE"` is required (without it tmux targets the client's active pane, and concurrent peers stack pagers in one window). `MDP_TARGET` is required so the pager's Colemak `M`-binding runs `mdp` on the original brief.md instead of less's `-` stdin marker (content is piped through `fold`).
 
-## 2. Closing report block — last block of the run-ending response, EXACTLY ONCE
+## 2. Closing block: the last thing in the run-ending response, exactly once
 
-Print it as the very last thing in the FIRST response that closes the dispatched run, once. On later follow-up turns answer normally with NO trailing block. Never omit it on the closing turn; a "No"/negative line with a reason is what tells the operator the run was real.
+Print the closing block from `~/.claude/skills/report/references/format.md`. Its layout lives in `format-example.md` next to it (`/report format` opens it; rendered copy: `format-example.pdf`). The own-work profile prints the own-work kind, the review profile prints the review kind. Do not restate or extend the shape here; this section only fills in dispatch values.
 
-### own-work → Variant B
-
-**The block's sections, ordering, glyphs, and the "each is its own `##` section" rule are defined ONCE in `~/.claude/skills/report/references/format.md` → Variant B. Follow it verbatim; do NOT restate the format here.** This section adds only the dispatch-specific reason phrasings and the Recommended-actions category menu below.
-
-Dispatch reason phrasings for Variant B's sections:
-- `## Summary` (2-4 sentences, what + why merged) → e.g. `Removed the per-membership GetUser lookup per <reviewer>; the grant is now built from the user ID already in hand, which fixes the hard-fail on stale 404s.`
-- `## Ready to push` → `✅ Yes` (no inline why — the reasoning lives in `## Summary`) OR `⛔ No — <short blocker>`, e.g. `⛔ No — operator needs to decide retry-on-429 vs fail-fast`.
-- `## Live tenant tested` → `❌ No — no code changes this run` when the run committed nothing.
-- Blocked case: `## Ready to push` = `⛔ No — <blocker>`, `## Live tenant tested` = `❌ No — <blocker>`, and `## Summary` names the blocker.
-
-Then the Variant B `### Recommended actions`, in exactly this shape and nothing else:
-
-```
-### Recommended actions
-- More Work:
-  - <short plain item: a few words plus the exact target, most important first>
-- Good to open PR now: yes | no
-```
-
-`More Work` sub-bullets stay short and plain, one line each, in words a reader with zero context understands (no shorthand coined during the run). No background or reasoning there; that belongs in `## Summary`. Write `- More Work: none` when nothing is owed. `Good to open PR now` is `yes` only when nothing under `More Work` blocks opening the PR.
-
-The block is the full Variant B set of `##` sections — `## Changes made` (a bullet per change with `file:line`; NEVER an empty header — it is a section with bullets, not the block title), `## Summary` (2-4 bullets, not a prose paragraph), `## Ready to push`, `## Live tenant tested`, `## Lazy-gaps` (own-work dispatch runs always invoke lazy-gaps, so this line is required: `N rule(s) added (<file>, <file>); M covered, K skipped`, or `none — all findings already covered`, or `not run — <reason>`) — followed by `### Recommended actions`. Do NOT collapse it to a bare title + status lines.
-
-**Do NOT print a prose "Detail" / breakdown / walkthrough section after the block.** No re-listing of build/vet/lint output, no restated reasoning, no artifact-path dump beyond what the recommended actions reference. The context file (`$AUTO_NEW_DAY_DATE_DIR/dispatch/<TICKET>.context.md`) already holds the full write-up; the closing response is the Variant B sections + recommended actions, nothing more.
-
-### review → `## Review verdict` (Variant A)
-
-**Shape + ordering are defined once in `~/.claude/skills/report/references/format.md` → Variant A (and the marker/table in `diff-note-format.md`). Follow it.** This section adds only the auto-new-day-specific criteria (the exact recommendation thresholds below). Lead with the two lines the operator actually needs — is this the whole PR or a delta, and do you approve — in plain words. Everything else is backup detail below them.
-
-- `Review type: first-review | re-review`. For a re-review, append ` — reviewed only the <N> new commits since my last pass (<short-range>); did NOT re-review the rest of the PR`. This is line 1 so the operator never has to guess whether the whole diff or a delta was examined.
-- `Recommendation: APPROVE | COMMENT | REQUEST CHANGES` followed by ` — <one plain-English clause>`. These name the GitHub review action YOU (the reviewer) would submit, not an instruction to the author to pause. Decide it, don't hedge. Criteria:
-  - `APPROVE` — no BLOCKER/MAJOR findings AND (re-review only) every prior review comment is resolved. Maps to `gh pr review --approve`. Say so: `APPROVE — delta resolves all N prior comments, nothing new`.
-  - `REQUEST CHANGES` — >=1 unaddressed BLOCKER or MAJOR that must be fixed before merge. Maps to `gh pr review --request-changes`. Name it: `REQUEST CHANGES — <finding> must be fixed first`.
-  - `COMMENT` — nothing blocking, but you are NOT approving: only MINOR/NIT or open questions worth raising. Maps to `gh pr review --comment` (neutral, no approval). `COMMENT — one minor + one question, your call whether to block`.
-- `Verified how: <one clause>` — e.g. `static source read of the 6-file delta; build/tests NOT re-run this pass` or `built + ran unit tests + traced runtime path`. Be honest about what you did and did NOT run; never imply e2e when you only read.
-- `Comments: <D> drafted (awaiting you in <answer-draft path>), 0 posted` — `the review wrapper skill` never posts; the operator posts from the answer-draft pane. `0 posted` is always correct on the closing turn.
-- `Findings: <nB> BLOCKER, <nMaj> MAJOR, <nMin> MINOR, <nL> LOW, <nN> NIT` (the severity tally), followed by a short table with one row per finding and these EXACT columns: `Sev | Evidence | ✓N | File:line | Finding`. The `Evidence` and `✓N` columns are BOTH required on every row. REQUIRED, MUST NOT be dropped: `~/.claude/rules/review.md` (sections "What to report, what to skip" and "Evidence level and verification count") defines the evidence level, `✓N` breakdown, and severities, and this block is itself a findings report.
-  - `✓N` per `~/.claude/rules/review.md`, with its per-level breakdown. In `--no-subagents` / auto-new-day mode (no subagents) the verifiers are sequential checks you actually ran. **Name what the N checks were** in a line under the table, so `✓N` is auditable, not asserted. Don't inflate N.
-  - `✓0` is allowed ONLY for a trivial nit; any BLOCKER/MAJOR/MINOR is `✓1`+.
-  - A runtime-behavior row below `reproduced` carries a one-line "not reproduced: <reason>" under the table (`~/.claude/rules/review.md`).
-  - Full format spec (marker, table, Hunk note, report block): `~/.claude/skills/report/references/format.md` (+ `diff-note-format.md`).
-  - Zero findings → `Findings: none`. For a re-review with no new findings, add one line under the table mapping each prior comment to its fix (or a `resolution-map` reference in the brief) so "all resolved" is auditable, not asserted.
-- `Why: <one short sentence>` (headline finding, or "no blocking findings").
-
-Then a `### Recommended actions` list: 2-5 bullets, most-important first, each a concrete imperative addressed to the operator naming the exact target (command / reviewer / path). The child never posts, so every action is something the OPERATOR does. The FIRST bullet MUST restate the approve/hold decision as an action the operator can take right now:
-- approve → `Approve on GitHub yourself: \`gh pr review <num> --approve\`.`
-- request-changes → `Do NOT approve yet — <finding> needs a fix; post the drafted comment(s) from <answer-draft path>.`
-- comment → `Post the <N> drafted comment(s) from <answer-draft path>, or approve as-is — your call.`
-If a green-gate confirmation is still owed (static read only), add a bullet: `Optional: run \`go build ./... && go test ./...\` before you approve.` If there is genuinely nothing else to do, that single first bullet stands alone.
-
-Never collapse the review verdict to just Recommendation/Comments/Why — the Review-type line, the explicit approve / comment / request-changes decision, the per-finding severity + evidence + `✓N` detail, and the Recommended actions list all belong in this block, not only in an earlier summary. Do NOT bury the recommendation under the findings table: the operator reads top-down and must see "re-review" and "approve or not" before any table.
+- In this file `$D` is `$AUTO_NEW_DAY_DATE_DIR/dispatch`; the printed block spells paths out.
+- `Files:` names the item folder; drafts, briefs and context files in `$AUTO_NEW_DAY_DATE_DIR/dispatch/` get their full path.
+- Runs never push on their own. A ready own-work run makes `## Your move` item 1 the push command (`git push "$(git remote get-url origin)" HEAD:<branch>`) or the PR to open.
+- The `Merge:` line is `~/.claude/skills/report/scripts/merge-state.sh <pr> --repo-dir <checkout>`, run after any push. The PR link(s) follow it as the block's last lines (`format.md`).
+- The full write-up goes in `$D/<KEY>.context.md`, never after the block. The item folder (`report-path.sh --dir <KEY>`, layout in `format.md`) holds the evidence: save every check with `~/.claude/skills/report/scripts/evidence.sh <KEY> <name> -- <command>` and point rows at it. The report skill's Stop hook saves the printed block there as `closing.md` and checks it; `closing-digest.sh <date>` shows every item's header, item 1 and `Merge:` on one screen.
 
 ## Resume note
 
-On a resume (the dispatch-resume fast-path fired because a prior manifest exists), you did NOT add new commits this run: re-open the pager on the prior `artifacts.brief`, and print the closing block with the negative line (`Ready to push: No` / `Comments: 0 posted …`) plus `Why: resumed from prior manifest <path>; …`.
+On a resume (the dispatch-resume fast-path fired because a prior manifest exists), no commits landed this run: re-open the pager on the prior `artifacts.brief`, then print the closing block with header `no code changes` (own-work) or the prior verdict (review), and `resumed from $D/<manifest>` on the `Checks:` line.

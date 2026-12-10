@@ -14,6 +14,10 @@ Generic multi-agent debug-and-fix workflow. Designed for non-trivial bugs where 
 
 Before handing a fork to the operator (a review comment you might disagree with, two rules that conflict, an open behavior question), run every check you have yourself (docs, a live or mock repro, the code path, a second agent tasked to confirm the other side), then decide, act, and report the decision with its evidence level. Escalate only what evidence can't settle or what the operator owns (scope, priority, approvals), and still bring a recommended answer. Rule + spot examples: `~/marketplaces/auto-new-day/references/decide-dont-punt.md`.
 
+## CRITICAL: Unattended runs never ask
+
+When `$AUTO_NEW_DAY_DATE_DIR` is set (a window the auto-new-day sweep dispatched), nobody is watching. Every step below that says ask, confirm, get a go-ahead, or discuss with the operator becomes: take the safe default (the documented default counts, the plan as written, defer the item), append one line naming the question and the default you took to `${AUTO_NEW_DAY_ITEM_PREFIX:-$AUTO_NEW_DAY_DATE_DIR/dispatch/<ITEM>}.blocked.md`, and continue. Commits follow the caller's contract (a dispatched wrapper commits locally); pushing never happens without the operator.
+
 ## CRITICAL: Isolated reviewers and validators (always, including `--no-subagents`)
 
 Follow `../../references/review-isolation.md` (resolve it from this skill's base directory). The orchestrator wrote the plan and the fix, so it must never review or validate its own work inline.
@@ -21,8 +25,8 @@ Follow `../../references/review-isolation.md` (resolve it from this skill's base
 - **Phase 1 investigation** follows the normal fan-out. With `--no-subagents` it may run as a sequential `TaskCreate` list in the main session (investigation isn't a review, so sharing context there is fine).
 - **Phase 3 review and Phase 6 validation are always fresh `Agent(...)` spawns.** Reviewer prompts carry the plan file, the ticket/reference text and the loaded rules, never the Phase 1 transcripts or the orchestrator's reasoning. Validator prompts carry the implemented diff, the changed-file list (most-changed first), the original symptom, the reproducer path if one exists, and the plan's out-of-scope list. They never get the Phase 5 notes or why the orchestrator thinks the fix works.
 - **`--no-subagents` / `NO_SUBAGENTS=1` reduces the count, not the isolation.** Phase 3 becomes ONE isolated reviewer agent running all N2 angles in order. Phase 6 becomes `VALIDATION_PASSES` (default 3; `passes=<N>` or the third counts slot clamps to 2..5) separate validator agents, each running the full checklist (reproduce on the unpatched code, run the patched code, regression paths, completeness) blind to the other passes. `auto-new-day` sets it by default; its `--fast` flag suppresses it.
-- `✓N` counts agreeing validator agents only, with the per-level breakdown from `~/.claude/rules/review.md`. If a pass flips a verdict (green to red or the reverse), surface it in the Phase 6 report and downgrade the symptom's evidence level; each symptom's level is the WORST verdict across passes. BLOCKER symptoms always get the full pass count; non-blockers may cap at 2 with `--fast-minor`.
-- If this skill is itself running inside a subagent (cannot spawn), do the work inline and mark the Phase 6 table `isolation: none`, `✓0`.
+- Each symptom carries its evidence level and a `checked:` pointer per `~/.claude/lazy/review.md`; same-session rechecks are not verification. If a pass flips a verdict (green to red or the reverse), surface it in the Phase 6 report and downgrade the symptom's evidence level; each symptom's level is the WORST verdict across passes. BLOCKER symptoms always get the full pass count; non-blockers may cap at 2 with `--fast-minor`.
+- If this skill is itself running inside a subagent (cannot spawn), do the work inline and mark the Phase 6 table `isolation: none`.
 - **Severe-findings loop:** Phase 3 reviewer prompts (never Phase 6 validators) end with the top 20 entries of the nearest `.claude/review-examples/severe.md` (reference section 5). Phase 8 records new ones.
 
 ## When this skill earns its cost
@@ -52,7 +56,7 @@ After a compaction summary the lazy files are evicted; re-load any whose trigger
 
 ## Evidence reporting (mandatory)
 
-Every plan (Phase 2), revised plan (Phase 4), and final validation (Phase 6) MUST state, per symptom, the evidence level that the bug is actually fixed, using the levels and `✓N` convention from `~/.claude/rules/review.md` (sections "What to report, what to skip" and "Evidence level and verification count"). The operator-facing summary MUST lead with it; don't bury it.
+Every plan (Phase 2), revised plan (Phase 4), and final validation (Phase 6) MUST state, per symptom, the evidence level that the bug is actually fixed, using the levels and `checked:` pointer convention from `~/.claude/lazy/review.md` (sections "What to report, what to skip" and "Evidence level and what was checked"). The operator-facing summary MUST lead with it; don't bury it.
 
 The question per symptom: "if we ship this branch right now, what did we actually observe about the customer-visible symptom?" Build or unit-test success is an input, not the answer.
 
@@ -70,9 +74,9 @@ In every plan and every validation report, include a section with this exact sha
 
 Overall: <weakest evidence level across symptoms> that this branch fixes the bug as described.
 
-| Symptom | Evidence | ✓N | Verified by | Assumptions | Gaps |
+| Symptom | Evidence | Checked | Verified by | Assumptions | Gaps |
 |---------|----------|----|-------------|-------------|------|
-| <S1>    | <reproduced / cited / traced / inferred / unverified> | <✓N with breakdown> | <one-line method> | <things we treated as true without verifying> | <what we couldn't test> |
+| <S1>    | <reproduced / cited / traced / inferred / unverified> | <checked: evidence file, doc link, or file:line hops> | <one-line method> | <things we treated as true without verifying> | <what we couldn't test> |
 | <S2>    | ... | ... | ... | ... | ... |
 
 ### What we did NOT test
@@ -142,7 +146,7 @@ Before spawning anything, the orchestrator collects the bug context and presents
    - Suspected files / functions (file:line).
    - Open hypotheses (≥ 2; if only one, this might not need the skill).
    - What the operator should expect: "I'll spawn N agents to investigate distinct angles; expected wall-clock ~5-15 min."
-5. **Get a go-ahead.** If counts are non-default, the reference is unusual, or the bug looks like it might not need the full flow, ask before continuing.
+5. **Get a go-ahead.** If counts are non-default, the reference is unusual, or the bug looks like it might not need the full flow, ask before continuing. Unattended (`$AUTO_NEW_DAY_DATE_DIR` set): record it in blocked.md and continue, never wait.
 
 Output of Phase 0: a short briefing message to the operator. Do NOT write files yet — the synthesizer in Phase 2 owns the plan artifact.
 
@@ -204,7 +208,7 @@ CRITICAL hard rules:
 - Cite file:line for every code claim. Cite URL + section for every external claim.
 - Do NOT propose a fix yet — only diagnose.
 - Do NOT modify any source files. Read-only investigation.
-- Report under <N> words. Read `~/.claude/rules/review.md` section "Evidence level and verification count" and tag your verdict with the evidence level you reached (reproduce when you can, else say why not).
+- Report under <N> words. Read `~/.claude/lazy/review.md` section "Evidence level and what was checked" and tag your verdict with the evidence level you reached (reproduce when you can, else say why not).
 - If your angle doesn't apply (e.g. "no concurrency in this code"), say so explicitly and return early.
 
 Report format:
@@ -260,7 +264,7 @@ For each change, include:
   initiative: <why>") so the operator can decide whether to keep it.>
 - Before / after code sketch (≤ 30 lines)
 - Why this is the right fix (1-3 sentences)
-- Evidence level (per `~/.claude/rules/review.md`)
+- Evidence level (per `~/.claude/lazy/review.md`)
 - Blast radius (what else could this affect?)
 
 ## Rejected alternatives
@@ -509,8 +513,8 @@ Report under <N> words. Output format:
 - BLOCKING / IMPORTANT / NIT items with file:line.
 - Build / test / lint results (paste the relevant output).
 - Per-symptom evidence level per "Evidence reporting". First read
-  `~/.claude/rules/review.md` section "Evidence level and verification
-  count", reproduce the symptom on the unpatched code when you can, and
+  `~/.claude/lazy/review.md` section "Evidence level and what
+  was checked", reproduce the symptom on the unpatched code when you can, and
   report the level you actually reached. One row per symptom. Cite WHAT you
   actually ran (or couldn't) for each verdict.
 - Verdict: SAFE-TO-MERGE / FIX-FIRST / NEEDS-DISCUSSION.
@@ -526,7 +530,7 @@ Word cap suggestion: 600 words per validator.
 
 ### Reacting to validation
 
-- All three say SAFE-TO-MERGE → write a short summary to the operator and stop. Do NOT auto-commit or auto-push (that's an explicit operator decision per the global Git rules in `~/.dotfiles/general/.claude/rules/git.md`).
+- All three say SAFE-TO-MERGE → write a short summary to the operator and stop. Do NOT auto-commit or auto-push (that's an explicit operator decision per the global Git rules in `~/.dotfiles/general/.claude/rules/git.md`), unless the caller's contract says commit locally (auto-new-day dispatch). Never push.
 - Any BLOCKING item → loop back to Phase 5 (fix forward), then re-run Phase 6 (the same 3 agents or a smaller set targeted at the changed area).
 - Any IMPORTANT item → surface to the operator, ask for accept/defer.
 - One validator says NEEDS-DISCUSSION → bring that finding to the operator before deciding.
@@ -587,7 +591,7 @@ The summary printed after Phase 7 names the Hunk window the operator should atta
 
 ## Phase 8 — audit lazy-file coverage
 
-**Record severe findings first.** Before `lazy-gaps`, add or bump entries in the nearest `.claude/review-examples/severe.md` (format and dedupe in `../../references/review-isolation.md` section 5) for: (a) every Phase 6 finding at BLOCKER/MAJOR that ended `✓2` or better (`source: own-review`), and (b) every review item this run fixed that a human or bot marked severe on our PR (stated Blocking/Critical/High/Major, a red-tier bot glyph, or a line-anchored CHANGES_REQUESTED), judged real, with `source: <login>`. Runs unattended without asking; never posts.
+**Record severe findings first.** Before `lazy-gaps`, add or bump entries in the nearest `.claude/review-examples/severe.md` (format and dedupe in `../../references/review-isolation.md` section 5) for: (a) every Phase 6 finding at BLOCKER/MAJOR that survived validation (`source: own-review`), and (b) every review item this run fixed that a human or bot marked severe on our PR (stated Blocking/Critical/High/Major, a red-tier bot glyph, or a line-anchored CHANGES_REQUESTED), judged real, with `source: <login>`. Runs unattended without asking; never posts.
 
 After Hunk is open, invoke the `lazy-gaps` skill with the dispatched feedback list (or, if the bug wasn't review-driven, the per-symptom finding list from Phase 6) as the source. This closes the loop: every actionable item either becomes a persisted rule the next dispatched run picks up, or is logged as "intentionally not worth a rule".
 
@@ -632,7 +636,7 @@ These files are **operator-only**. Do NOT `git add` them. They are not part of t
 - Don't spawn investigation agents before Phase 0 (triage). The summary makes the rest 2x cheaper.
 - Don't write the plan before all (or nearly all) investigation agents return. Early synthesis bakes in unconfirmed hypotheses.
 - Don't skip Phase 4 if reviewers raised BLOCKING items. The whole point of the review phase is to catch those.
-- Don't auto-commit or auto-push. Even with all-green validation, the operator owns the commit + PR decision.
+- Don't auto-commit or auto-push, unless the caller's contract says commit locally (auto-new-day dispatch). Even with all-green validation, the operator owns the push + PR decision.
 - Don't reuse agent angles. Two agents with the same prompt is parallelism waste.
 - Don't extend `$ARGUMENTS` parsing into a full DSL — if the operator's input is unusual, just ask them.
 - Don't write multi-paragraph "thinking out loud" between phases. Operator gets one short transition message per phase.

@@ -40,7 +40,14 @@
 #   rtm-window.sh --session <s> --window <w> --repo-dir <d> --body-file <f> \
 #                 --status <merged|parked|followup|inreview|skill> [--branch <b>] \
 #                 [--merged-by <login>] [--merged-at <iso>] [--out-dir <dir>] \
-#                 [--skill "<slash-invocation>"]
+#                 [--skill "<slash-invocation>"] [--date-dir <dir>]
+#
+# Claude panes (every shape but parked) launch through tmux-dispatch.sh with a
+# bootstrap-window.sh pane: AUTO env exported (so the gate hooks apply), trust
+# gate, bucket_models model (status / followup / ready-to-merge), stall watchdog.
+# The item stem is <body-file minus .body.md> (or dispatch/<shape>-<window>); a
+# <stem>.blocked.md with a reason: line already on disk means claude is not launched.
+# --date-dir defaults to $AUTO_NEW_DAY_DATE_DIR, else the body file's dispatch/ parent.
 #
 # Dedupes by window name (replaces an existing same-named window so a re-run
 # reflects current state). Exits 0 on success, 1 on bad args / tmux failure.
@@ -48,7 +55,7 @@
 set -u
 
 SESSION="" WINDOW="" REPO_DIR="" BODY_FILE="" STATUS="" BRANCH=""
-MERGED_BY="" MERGED_AT="" OUT_DIR="" REVIEW_DIFF="" SKILL=""
+MERGED_BY="" MERGED_AT="" OUT_DIR="" REVIEW_DIFF="" SKILL="" DATE_DIR=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --session)     SESSION="${2:-}";     shift 2 ;;
@@ -62,6 +69,7 @@ while [ $# -gt 0 ]; do
     --out-dir)     OUT_DIR="${2:-}";     shift 2 ;;
     --review-diff) REVIEW_DIFF="${2:-}"; shift 2 ;;
     --skill)       SKILL="${2:-}";       shift 2 ;;
+    --date-dir)    DATE_DIR="${2:-}";    shift 2 ;;
     *) echo "rtm-window.sh: unknown arg: $1" >&2; exit 1 ;;
   esac
 done
@@ -140,7 +148,7 @@ BANNER
   cat "$BODY_FILE"
 } > "$PAGER_FILE"
 
-SCRIPTS_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPTS_DIR="$(CDPATH= cd "$(dirname "$0")" && pwd)"
 
 # Archive a prior-day session of this name (rename it with its creation date
 # postfix) so a new calendar day starts fresh instead of piling onto yesterday's
@@ -168,44 +176,105 @@ fi
 STATUS_SIDE="${BODY_FILE%.body.md}.status.md"
 READ_SIDE=""
 [ -f "$STATUS_SIDE" ] && READ_SIDE=" The sweep status table and recommended actions are in $STATUS_SIDE."
-END_NOTE=" End your report, and any later answer that changes the picture, with exactly this as the last thing: one line, ✅ Can merge or ⛔ Can’t merge: <why>, then a markdown table with the header row Blocked | Unblock and one data row (Blocked: no, or yes plus what and who owns it; Unblock: the concrete action and who takes it, or n/a), every cell under 30 characters."
+# Claude Code's away recap prints after the closing block, so the block would not be the last thing on screen.
+NO_RECAP="--settings '{\"awaySummaryEnabled\":false}'"
+END_NOTE=" Your only report is the closing block from ~/.claude/skills/report/references/format.md (own-work kind; layout in format-example.md next to it), printed once, ending with the Merge: line from ~/.claude/skills/report/scripts/merge-state.sh and then the PR link(s). On a later answer that changes the merge state, end with just the fresh Merge: line."
 VERIFY_NOTE="$READ_SIDE$END_NOTE Keep the run-and-verify page at $BODY_FILE current: whenever you commit or verify something, rewrite its How to run and verify section (where, setup, the exact commands with an expect line holding what you actually saw, how to see the old behavior on the base commit, what is not verified and why) and leave everything from the --- line down untouched."
 
-# Left pane command.
+# Left pane: LEFT for a plain pane, else PRE + INVOKE for a claude pane.
+LEFT="" PRE="" INVOKE="" STATUS_NOTE=""
 if [ "$STATUS" = "merged" ]; then
   # A bare claude session, cd'd to the repo. No auto prompt (idle, ready for you).
-  LEFT="cd '$REPO_DIR'; clear; echo 'ready-to-merge: $WINDOW — PR merged. right pane has the ticket + MERGED banner.'; exec claude --dangerously-skip-permissions"
+  PRE="cd '$REPO_DIR'; clear; echo 'ready-to-merge: $WINDOW, PR merged. right pane has the ticket + MERGED banner.'; "
+  INVOKE="$NO_RECAP"
 elif [ "$STATUS" = "followup" ]; then
   # A claude session on the branch that finishes the item autonomously (no
   # questions to the operator) and stops only before push / PR create / merge,
   # which stay the operator's call. The seed must contain no single quotes.
   CO=""
   [ -n "$BRANCH" ] && CO="git checkout '$BRANCH' 2>/dev/null; "
-  SEED="Follow-up window for $WINDOW. Read $BODY_FILE for the ticket and how to verify it${READ_SIDE:+ (status and recommended actions: $STATUS_SIDE)}; local changes are in the Hunk pane to your right. Work autonomously end to end and do not ask me anything or wait for my approval: pull the live PR state with gh (reviews, CI, merge state, open threads) instead of trusting the body file. When a PR exists: Check how long the PR has been open (gh pr view --json createdAt). Open more than 7 days is a flag, not a rule, that work outside this repo may be missing: read the ticket and its comments, the reviewer threads, and every PR linked to the ticket in other repos, then say which outside work is needed, which is done (merged), and which is missing, and whether that explains why the PR is still open. If no outside work is needed, leave it out of the report entirely: no section, no line saying there is none. Whether missing outside work must land before this PR merges or can follow in a later ticket is my decision, not yours: never call it non-blocking or settle it. List it as a decision for me in a table: the work, what users get if this PR merges without it, the options. Then re-read the ticket and its comments, resolve open questions yourself (which repo or connector the customer runs, whether another PR already covers it), run the live checks, tests, lint, and the pre-PR review skills, fix what they find, and commit locally. Stop only before git push, gh pr create, and gh pr merge. Finish with one short report in plain words: what the ticket asks, what you found, what you changed, what is verified and what is not, and the push or PR step left for me.$VERIFY_NOTE"
-  LEFT="cd '$REPO_DIR'; ${CO}clear; exec claude --dangerously-skip-permissions '$SEED'"
+  SEED="Follow-up window for $WINDOW. Read $BODY_FILE for the ticket and how to verify it${READ_SIDE:+ (status and recommended actions: $STATUS_SIDE)}; local changes are in the Hunk pane to your right. Work autonomously end to end and do not ask me anything or wait for my approval: pull the live PR state with gh (reviews, CI, merge state, open threads) instead of trusting the body file. When a PR exists: Check how long the PR has been open (gh pr view --json createdAt). Open more than 7 days is a flag, not a rule, that work outside this repo may be missing: read the ticket and its comments, the reviewer threads, and every PR linked to the ticket in other repos, then say which outside work is needed, which is done (merged), and which is missing, and whether that explains why the PR is still open. If no outside work is needed, leave it out of the report entirely: no section, no line saying there is none. Whether missing outside work must land before this PR merges or can follow in a later ticket is my decision, not yours: never call it non-blocking or settle it. List each as a Decide item in the closing block (Calls I made and Your move): the work, what users get if this PR merges without it, the options. Then re-read the ticket and its comments, resolve open questions yourself (which repo or connector the customer runs, whether another PR already covers it), run the live checks, tests, lint, and the pre-PR review skills, fix what they find, and commit locally. Stop only before git push, gh pr create, and gh pr merge.$VERIFY_NOTE"
+  PRE="cd '$REPO_DIR'; ${CO}clear; "
+  INVOKE="$NO_RECAP '$SEED'"
 elif [ "$STATUS" = "inreview" ]; then
   # A claude session on the PR branch that does the safe local work, drafts the next step, then waits.
   # The seed must contain no single quotes.
   CO=""
   [ -n "$BRANCH" ] && CO="git checkout '$BRANCH' 2>/dev/null; "
-  SEED="In-review window for $WINDOW. Read $BODY_FILE, then work through this PR on your own without asking me anything: 1) Pull the live state with gh: reviews, CI, merge state, every unresolved non-outdated review thread. Check how long the PR has been open (gh pr view --json createdAt). Open more than 7 days is a flag, not a rule, that work outside this repo may be missing: read the ticket and its comments, the reviewer threads, and every PR linked to the ticket in other repos, then say which outside work is needed, which is done (merged), and which is missing, and whether that explains why the PR is still open. If no outside work is needed, leave it out of the report entirely: no section, no line saying there is none. Whether missing outside work must land before this PR merges or can follow in a later ticket is my decision, not yours: never call it non-blocking or settle it. List it as a decision for me in a table: the work, what users get if this PR merges without it, the options. 2) For each open thread, quote the reviewer ask and my last reply, then check the code at HEAD: if my reply promised a change that is not in the code, or the ask is still unaddressed, fix it, run the tests and lint, and commit locally. 3) Flag stale blockers in plain words, for example a bot CHANGES_REQUESTED that a later bot run superseded, a failing check that is an infra flake (rerun it with gh run rerun --failed), or a conflict with the base branch (merge it locally and resolve). 4) Draft, never post, replies only to threads that still need a real answer (a reviewer question, a partial fix, or pushback) using the add-comment skill in draft-only mode. Never draft a top-level re-review ping or a recap of what changed: reviewers see new commits themselves. If no thread needs a reply, draft nothing. Finish with one short report. I read it first thing in the morning, so keep it short and to the point: tables wherever possible, a few words per cell, no prose sections, and leave out any section that would be empty. In this order: 1) TLDR: one or two plain sentences for a reader with no context, saying what this PR does and what the unpushed commits will push, with no code identifiers, file names, or thread numbers. 2) Status table, one row each: Blocking (what stops the merge right now, or none), Replies owed (every human reviewer comment I have not answered yet, from any reviewer, or none), CI, Approvals, Unpushed commits. 3) Thread table: reviewer, ask, my reply, addressed yes or no. 4) Commits table: commit, what it fixes. 5) Drafted replies: thread and draft file path. 6) Left for me: a short numbered list, most urgent first. Never push, post, resolve threads, or merge; those stay my call. Reviews can land after this window starts (a pending review stays invisible until it is submitted), so before answering any later question here about comments, threads, approvals, or merge readiness, re-pull the live state with the show-comments skill; never answer from the opening snapshot.$VERIFY_NOTE Then wait for me."
-  LEFT="cd '$REPO_DIR'; ${CO}clear; exec claude --dangerously-skip-permissions '$SEED'"
+  SEED="In-review window for $WINDOW. Read $BODY_FILE, then work through this PR on your own without asking me anything: 1) Pull the live state with gh: reviews, CI, merge state, every unresolved non-outdated review thread. Check how long the PR has been open (gh pr view --json createdAt). Open more than 7 days is a flag, not a rule, that work outside this repo may be missing: read the ticket and its comments, the reviewer threads, and every PR linked to the ticket in other repos, then say which outside work is needed, which is done (merged), and which is missing, and whether that explains why the PR is still open. If no outside work is needed, leave it out of the report entirely: no section, no line saying there is none. Whether missing outside work must land before this PR merges or can follow in a later ticket is my decision, not yours: never call it non-blocking or settle it. List each as a Decide item in the closing block (Calls I made and Your move): the work, what users get if this PR merges without it, the options. 2) For each open thread, quote the reviewer ask and my last reply, then check the code at HEAD: if my reply promised a change that is not in the code, or the ask is still unaddressed, fix it, run the tests and lint, and commit locally. 3) Flag stale blockers in plain words, for example a bot CHANGES_REQUESTED that a later bot run superseded, a failing check that is an infra flake (rerun it with gh run rerun --failed), or a conflict with the base branch (merge it locally and resolve). 4) Draft, never post, replies only to threads that still need a real answer (a reviewer question, a partial fix, or pushback) using the add-comment skill in draft-only mode. Never draft a top-level re-review ping or a recap of what changed: reviewers see new commits themselves. If no thread needs a reply, draft nothing. Never push, post, resolve threads, or merge; those stay my call. Reviews can land after this window starts (a pending review stays invisible until it is submitted), so before answering any later question here about comments, threads, approvals, or merge readiness, re-pull the live state with the show-comments skill; never answer from the opening snapshot.$VERIFY_NOTE Then wait for me."
+  PRE="cd '$REPO_DIR'; ${CO}clear; "
+  INVOKE="$NO_RECAP '$SEED'"
 elif [ "$STATUS" = "skill" ]; then
-  # An UNGUARDED claude session running the skill (e.g. /my-prs). No push/gh shim:
-  # the operator merges + cuts releases from here on command. --skill is the full
-  # slash invocation; tmux runs it directly as claude's initial prompt.
-  LEFT="cd '$REPO_DIR'; clear; exec claude --dangerously-skip-permissions '$SKILL'"
+  # The operator's merge cockpit (e.g. /my-prs). No gh shim, but the gate hook
+  # holds merge / release / push / ticket moves until the operator types an approval here.
+  WAIT_NOTE="Ready-to-merge window opened by the morning sweep. List what is ready, then wait. Never merge a PR, cut or edit a release, push, or move or reassign a ticket on your own: do each only after I type that exact action in this window (for example merge it, or release it). A gate hook blocks those commands until I do; never try to get around it."
+  PRE="cd '$REPO_DIR'; clear; "
+  INVOKE="$NO_RECAP --append-system-prompt '$WAIT_NOTE' '$SKILL'"
 else
   CO=""
   [ -n "$BRANCH" ] && CO="git checkout '$BRANCH' 2>/dev/null; "
   LEFT="cd '$REPO_DIR'; ${CO}exec \"\$SHELL\" -l"
 fi
 
-# Create the window (create session on first window).
-if tmux has-session -t "=$SESSION" 2>/dev/null; then
-  tmux new-window -t "=$SESSION:" -n "$WINDOW" -c "$REPO_DIR" "$LEFT" || { echo "rtm-window.sh: new-window failed" >&2; exit 1; }
+if [ -z "$DATE_DIR" ]; then
+  DATE_DIR="${AUTO_NEW_DAY_DATE_DIR:-}"
+fi
+if [ -z "$DATE_DIR" ]; then
+  body_dir=$(CDPATH= cd "$(dirname "$BODY_FILE")" && pwd)
+  if [ "$(basename "$body_dir")" = dispatch ]; then DATE_DIR=$(dirname "$body_dir"); else DATE_DIR="$OUT_DIR"; fi
+fi
+case "$STATUS" in
+  inreview) BUCKET_KEY=status ;;
+  followup) BUCKET_KEY=followup ;;
+  *)        BUCKET_KEY=ready-to-merge ;;
+esac
+if [ "$STATUS" = skill ]; then
+  ITEM_PREFIX="$DATE_DIR/dispatch/ready-to-merge"
+elif [ "${BODY_FILE%.body.md}" != "$BODY_FILE" ] && [ "$(basename "$(dirname "$BODY_FILE")")" = dispatch ]; then
+  ITEM_PREFIX="${BODY_FILE%.body.md}"
 else
-  tmux new-session -d -s "$SESSION" -n "$WINDOW" -c "$REPO_DIR" "$LEFT" || { echo "rtm-window.sh: new-session failed" >&2; exit 1; }
+  ITEM_PREFIX="$DATE_DIR/dispatch/$STATUS-${WINDOW//[^A-Za-z0-9._-]/-}"
+fi
+BLOCKED_MD="$ITEM_PREFIX.blocked.md"
+if [ "$STATUS" != parked ] && grep -qs '^reason:' "$BLOCKED_MD"; then
+  LEFT="cd '$REPO_DIR'; echo 'auto-new-day: claude not launched, blocked: $BLOCKED_MD (delete it and re-run to relaunch)'; exec \"\$SHELL\" -l"
+  STATUS_NOTE="blocked: $BLOCKED_MD"
+fi
+
+# $1=env var name; prints `export NAME='value'; ` when set, so the pane gets it even
+# when the tmux server was started without it.
+export_if_set() { [ -n "${!1:-}" ] && printf "export %s='%s'; " "$1" "${!1}"; return 0; }
+
+# Prints the active profile path (same order as the engine skill), or nothing.
+profile_path() {
+  local p
+  for p in "${AUTO_NEW_DAY_PROFILE:-}" "$HOME/.config/auto-new-day/profile.json" "$SCRIPTS_DIR/../profiles/default.json"; do
+    [ -n "$p" ] && [ -f "$p" ] && { echo "$p"; return; }
+  done
+}
+
+if [ -n "${LEFT:-}" ]; then
+  if tmux has-session -t "=$SESSION" 2>/dev/null; then
+    tmux new-window -t "=$SESSION:" -n "$WINDOW" -c "$REPO_DIR" "$LEFT" || { echo "rtm-window.sh: new-window failed" >&2; exit 1; }
+  else
+    tmux new-session -d -s "$SESSION" -n "$WINDOW" -c "$REPO_DIR" "$LEFT" || { echo "rtm-window.sh: new-session failed" >&2; exit 1; }
+  fi
+else
+  model=""
+  profile=$(profile_path)
+  [ -n "$profile" ] && model=$(jq -r --arg b "$BUCKET_KEY" '.bucket_models[$b] // empty' "$profile" 2>/dev/null || true)
+  CLAUDE="claude --dangerously-skip-permissions"
+  [[ "$model" =~ ^[][A-Za-z0-9._:-]+$ ]] && CLAUDE="$CLAUDE --model $model"
+  BOOT_REPO="--repo-dir '$REPO_DIR' "
+  [ "$STATUS" = skill ] && BOOT_REPO=""
+  ENV_EXPORTS="$(export_if_set AUTO_NEW_DAY_STATE_DIR)$(export_if_set AUTO_NEW_DAY_PROFILE)"
+  BOOT="${ENV_EXPORTS}${PRE}exec '$SCRIPTS_DIR/bootstrap-window.sh' --date-dir '$DATE_DIR' --profile review ${BOOT_REPO}--bucket '$BUCKET_KEY' --item-prefix '$ITEM_PREFIX' --final-cwd '$REPO_DIR'"
+  out=$("$SCRIPTS_DIR/tmux-dispatch.sh" "$SESSION" "$WINDOW" "$REPO_DIR" "$BOOT" "$CLAUDE $INVOKE")
+  case "$out" in
+    spawned) ;;
+    blocked*) STATUS_NOTE="$out" ;;
+    *) echo "rtm-window.sh: tmux-dispatch: $out" >&2; exit 1 ;;
+  esac
 fi
 
 MAIN_PANE=$(tmux list-panes -t "=$SESSION:=$WINDOW" -F '#{pane_id}' | head -1)
@@ -225,4 +294,6 @@ else
 fi
 tmux select-pane -t "$MAIN_PANE" 2>/dev/null || true
 
-echo "rtm-window: $STATUS $SESSION:$WINDOW"
+"$SCRIPTS_DIR/pr-age-tag.sh" "=$SESSION:=$WINDOW"
+
+echo "rtm-window: $STATUS $SESSION:$WINDOW${STATUS_NOTE:+ ($STATUS_NOTE)}"

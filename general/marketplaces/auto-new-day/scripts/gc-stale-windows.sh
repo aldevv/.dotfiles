@@ -6,10 +6,12 @@
 #
 # A window's creation time is its oldest pane process start (tmux 3.7 has no
 # window_created format). Windows whose Claude is still "busy" are kept, as is the
-# session holding the calling pane (the sweep itself).
+# session holding the calling pane (the sweep itself), the AUTO-new-day and
+# AUTO-new-day-prev-* sweep sessions, and any window named by a
+# dates/*/dispatch/*.loop.json written in the last 14 days (a live /loop).
 #
 # Usage: gc-stale-windows.sh [--dry-run]
-# Output: one line per window: closed | kept-busy | would-close
+# Output: one line per window: closed | kept-busy | kept-loop | would-close
 # Exit 0 always (best-effort cleanup; never aborts the sweep).
 
 set -u
@@ -20,10 +22,12 @@ DRY_RUN=0
 STATE_DIR="${AUTO_NEW_DAY_STATE_DIR:-$HOME/.local/state/auto-new-day}"
 LOG="$STATE_DIR/closed-windows.md"
 SESSIONS_DIR="$HOME/.claude/sessions"
-TODAY=$(date +%F)
+TODAY=${GC_TODAY:-$(date +%F)}
 NOW=$(date +%s)
 SELF_SESSION=""
 [ -n "${TMUX_PANE:-}" ] && SELF_SESSION=$(tmux display-message -p -t "$TMUX_PANE" '#{session_name}' 2>/dev/null)
+
+LOOP_WINDOWS=$(find "$STATE_DIR/dates" -path '*/dispatch/*.loop.json' -mtime -14 -exec jq -r '.window // empty' {} + 2>/dev/null)
 
 day_of() { date -d "@$1" +%F 2>/dev/null || date -r "$1" +%F 2>/dev/null; }
 
@@ -40,7 +44,7 @@ claude_in_pane() {
 }
 
 while IFS=$'\t' read -r session win win_id session_created; do
-  case "$session" in AUTO-*) ;; *) continue ;; esac
+  case "$session" in AUTO-new-day | AUTO-new-day-prev-*) continue ;; AUTO-*) ;; *) continue ;; esac
   [ "$session" = "$SELF_SESSION" ] && continue
 
   oldest=0
@@ -63,6 +67,10 @@ while IFS=$'\t' read -r session win win_id session_created; do
     done < <(claude_in_pane "$pane")
   done < <(tmux list-panes -t "$win_id" -F '#{pane_id}' 2>/dev/null)
 
+  if grep -qxF -e "$win" -e "$session:$win" <<<"$LOOP_WINDOWS"; then
+    echo "kept-loop ${session}:${win}  (created $created_day, loop.json says a /loop is live)"
+    continue
+  fi
   if [ "$is_busy" = 1 ]; then
     echo "kept-busy ${session}:${win}  (created $created_day, claude still busy)"
     continue

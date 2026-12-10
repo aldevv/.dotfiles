@@ -5,16 +5,23 @@
 #   (none)       print new events (one JSON object per line); read-only, the cache is not touched.
 #   --baseline   record the current state without reporting anything (the sweep runs this at its end).
 #   --dispatch   route each event: a live claude window for the PR's repo in AUTO-inreview /
-#                AUTO-inprogress / AUTO-followup gets a message; otherwise a new AUTO-inreview
-#                window runs the profile's inreview skill with --recheck. A PR whose dispatch
-#                fails keeps its old cache entry, so the next run retries it.
+#                AUTO-inprogress / AUTO-followup gets it through its inbox; otherwise a new
+#                AUTO-inreview window runs the profile's inreview skill with --recheck. A PR whose
+#                window spawn fails keeps its old cache entry, so the next run retries it.
+#                Exits at once while the sweep holds <state_dir>/.sweep.lock.
 #   --dry-run    with --dispatch: print the routing decision, touch no tmux, keep the cache.
 #
 # An event is: a new comment / review / thread reply by a human other than you, CI turning red,
 # or the PR turning CONFLICTING. Bot activity is ignored (pr-watch handles bot reviews).
+# Inbox: <date_dir>/dispatch/<ITEM>.inbox.jsonl, one event per line ({id, item, pane, text,
+# attempts, consumed_at, via}). The plugin's Stop hook (inbox-hook.py) hands unconsumed lines to
+# the pane's claude when its turn ends. A pane idle at an empty prompt gets the text typed in
+# instead, at most once per event; after 2 failed tries <ITEM>.blocked.md records it.
 # Profile: $AUTO_NEW_DAY_PROFILE, else ~/.config/auto-new-day/profile.json.
 # PRS_STATUS_FORGE=gitlab lists your open GitLab MRs through glab instead (list only, no CI).
 # GH_HOST=<host> points the GitHub path at another GitHub host (e.g. an enterprise one).
+# PRS_STATUS_CURRENT_FILE=<json> reads the reduced PR list from a file instead of the forge (tests).
+# PRS_STATUS_SESSION_RE overrides which tmux sessions hold PR windows (tests).
 # Cache: <state_dir>/prs-status.json. Log: <state_dir>/prs-status.log.
 
 set -euo pipefail
@@ -36,7 +43,7 @@ for arg in "$@"; do
   esac
 done
 
-SCRIPTS_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+SCRIPTS_DIR="$(CDPATH= cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 PROFILE="${AUTO_NEW_DAY_PROFILE:-$HOME/.config/auto-new-day/profile.json}"
 
 # $1=jq path into the profile; prints empty when unset, expands a leading ~.
@@ -56,9 +63,16 @@ INREVIEW_SKILL="${INREVIEW_SKILL:-/auto-new-day:impl}"
 CACHE="$STATE_DIR/prs-status.json"
 LOG="$STATE_DIR/prs-status.log"
 TODAY="$(date +%F)"
+SESSION_RE="${PRS_STATUS_SESSION_RE:-^AUTO-(inreview|inprogress|followup):}"
+MAX_KEY_ATTEMPTS=2
 mkdir -p "$STATE_DIR"
 
 log() { echo "$(date +%Y-%m-%dT%H:%M:%S%z) $*" >>"$LOG"; }
+
+if [ "$should_dispatch" = 1 ] && ! flock -n "$STATE_DIR/.sweep.lock" true; then
+  log "sweep is running (lock held), skipping this tick"
+  exit 0
+fi
 
 # Prints your open GitLab MRs (glab's logged-in account) in the same shape fetch_github produces.
 # Ceiling: 50 MRs, last 100 notes each. No CI state (the MR list has no pipeline).
@@ -79,7 +93,9 @@ fetch_gitlab() {
   jq 'map(. + {lastHumanAt: ([.human[].at] | max // ""), lastHumanBy: ((.human | max_by(.at)) // {} | .who // "")})' <<<"$out"
 }
 
-if [ "${PRS_STATUS_FORGE:-github}" = gitlab ]; then
+if [ -n "${PRS_STATUS_CURRENT_FILE:-}" ]; then
+  current="$(cat "$PRS_STATUS_CURRENT_FILE")"
+elif [ "${PRS_STATUS_FORGE:-github}" = gitlab ]; then
   ME="$(glab api user | jq -r .username)"
   current="$(fetch_gitlab)"
 else
@@ -173,32 +189,128 @@ message_of() {
     | "prs-status: new activity on \(.url): \($what | join("; ")). Read the unresolved review threads (GraphQL reviewThreads, paginated) and the failing checks, fix what is still open locally and commit. Do not push, comment, resolve threads or merge. End with a short report of what you changed and what still needs me."' <<<"$1"
 }
 
+is_busy_screen() { grep -qE 'esc to interrupt|… \(([0-9]+[hms] ?)+'; }
+
 # $1=pane target; true once the pane shows Claude working ("Verb… (12s · ...") within $2 seconds.
 wait_busy() {
   local pane=$1 timeout=$2 i
   for ((i = 0; i < timeout; i += 2)); do
-    tmux capture-pane -p -t "$pane" | grep -qE '… \(([0-9]+[hms] ?)+' && return 0
+    tmux capture-pane -p -t "$pane" | is_busy_screen && return 0
     sleep 2
   done
   return 1
 }
 
-# $1=repo name, $2=item, $3=PR branch; prints "<pane-target> <window-name>" of a live claude pane
-# working on this PR: in a checkout of the repo AND (window named <item>-* OR pane on the PR branch).
+# $1=pane id; prints busy, dialog, idle (empty prompt), typed (text in the prompt), or gone.
+pane_state() {
+  local pane=$1 screen prompt
+  [ "$(tmux display -p -t "$pane" '#{pane_current_command}' 2>/dev/null)" = claude ] || {
+    echo gone
+    return
+  }
+  screen="$(tmux capture-pane -p -t "$pane")"
+  if is_busy_screen <<<"$screen"; then
+    echo busy
+  elif grep -qiE 'enter to confirm|esc to cancel|do you want to' <<<"$screen"; then
+    echo dialog
+  else
+    # The prompt line, minus the dimmed placeholder hint and every other escape sequence.
+    prompt="$(tmux capture-pane -p -e -t "$pane" | grep -a '❯' | tail -1 | sed -E 's/\x1b\[2m[^\x1b]*\x1b\[0m//g; s/\x1b\[[0-9;]*[A-Za-z]//g' || true)"
+    prompt="${prompt//$' '/ }"
+    prompt="${prompt#*❯}"
+    if [ -z "${prompt// /}" ]; then echo idle; else echo typed; fi
+  fi
+}
+
+# $1=repo name, $2=item, $3=PR branch; prints "<pane-target> <pane-id> <window-name>" of a live claude
+# pane working on this PR: in a checkout of the repo AND (window named <item>-* OR pane on the PR branch).
 # Another PR's window in the same repo never matches, so its worker isn't pulled off its own branch.
 find_pane() {
-  local repo=$1 item=$2 branch=$3 target name cmd path remote
-  while read -r target name cmd path; do
+  local repo=$1 item=$2 branch=$3 target pane_id name cmd path remote
+  while read -r target pane_id name cmd path; do
     [ "$cmd" = claude ] || continue
     remote="$(git -C "$path" remote get-url origin 2>/dev/null)" || continue
     [ "$(basename -s .git "$remote")" = "$repo" ] || continue
     if [[ "$name" == "$item-"* ]] || [ "$(git -C "$path" branch --show-current)" = "$branch" ]; then
-      echo "=$target $name"
+      echo "=$target $pane_id $name"
       return 0
     fi
-  done < <(tmux list-panes -a -F '#{session_name}:#{window_index}.#{pane_index} #{window_name} #{pane_current_command} #{pane_current_path}' 2>/dev/null |
-    grep -E '^AUTO-(inreview|inprogress|followup):')
+  done < <(tmux list-panes -a -F '#{session_name}:#{window_index}.#{pane_index} #{pane_id} #{window_name} #{pane_current_command} #{pane_current_path}' 2>/dev/null |
+    grep -E "$SESSION_RE")
   return 1
+}
+
+# $1=inbox file, $2=jq filter applied to the array of lines; rewrites the inbox under its lock.
+inbox_update() {
+  local inbox=$1 filter=$2
+  (
+    flock -x 9
+    jq -cs "$filter | .[]" "$inbox" >"$inbox.tmp" && mv "$inbox.tmp" "$inbox"
+  ) 9>"$inbox.lock"
+}
+
+# $1=inbox file, $2=event id, $3=item, $4=pane id, $5=url, $6=text; appends unless the id is already there.
+inbox_add() {
+  local inbox=$1 id=$2 item=$3 pane=$4 url=$5 text=$6
+  touch "$inbox"
+  (
+    flock -x 9
+    grep -qF "\"id\":\"$id\"" "$inbox" && exit 0
+    jq -nc --arg id "$id" --arg item "$item" --arg pane "$pane" --arg url "$url" --arg text "$text" \
+      '{id: $id, at: (now | floor), item: $item, pane: $pane, url: $url, text: $text, attempts: 0, consumed_at: null, via: null}' >>"$inbox"
+  ) 9>"$inbox.lock"
+}
+
+# $1=inbox file, $2=event JSON line; records a failed typing attempt, and writes <ITEM>.blocked.md on the last one.
+note_failed_attempt() {
+  local inbox=$1 line=$2 id item attempts
+  id="$(jq -r .id <<<"$line")"
+  item="$(jq -r .item <<<"$line")"
+  inbox_update "$inbox" "map(if .id == \"$id\" then .attempts += 1 | .consumed_at = null | .via = null else . end)"
+  attempts=$(($(jq -r .attempts <<<"$line") + 1))
+  [ "$attempts" -ge "$MAX_KEY_ATTEMPTS" ] || return 0
+  {
+    echo "# activity not delivered"
+    echo
+    echo "when:  $(date -Iseconds)"
+    echo "event: $id ($(jq -r .url <<<"$line"))"
+    echo "pane:  $(jq -r .pane <<<"$line") never reached an idle prompt or never started working after $attempts tries."
+    echo "It stays in $(basename "$inbox"); the window gets it when its current turn ends."
+    echo
+  } >>"$(dirname "$inbox")/$item.blocked.md"
+  log "FAILED: $id -> $(jq -r .pane <<<"$line"), not delivered after $attempts tries, wrote $item.blocked.md"
+}
+
+# Types each queued event into its pane when that pane sits idle at an empty prompt. Busy panes get
+# it from the Stop hook instead; anything else counts as a failed try.
+deliver_pending() {
+  local inbox line id pane state
+  for inbox in "$STATE_DIR/dates/$TODAY/dispatch/"*.inbox.jsonl; do
+    [ -f "$inbox" ] || continue
+    while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      id="$(jq -r .id <<<"$line")"
+      pane="$(jq -r .pane <<<"$line")"
+      state="$(pane_state "$pane")"
+      [ "$state" = busy ] && continue
+      if [ "$state" != idle ]; then
+        log "pending: $id -> $pane is $state"
+        note_failed_attempt "$inbox" "$line"
+        continue
+      fi
+      inbox_update "$inbox" "map(if .id == \"$id\" and .consumed_at == null then .consumed_at = (now | floor) | .via = \"keys\" else . end)"
+      tmux send-keys -t "$pane" -l "[$id] $(jq -r .text <<<"$line")"
+      sleep 1
+      tmux send-keys -t "$pane" Enter
+      if wait_busy "$pane" 30; then
+        log "sent: $id -> $pane, claude is working"
+        echo "sent: $id -> $pane"
+      else
+        log "FAILED: $id -> $pane, typed but claude never went busy"
+        note_failed_attempt "$inbox" "$line"
+      fi
+    done < <(jq -c --argjson max "$MAX_KEY_ATTEMPTS" 'select(.consumed_at == null and .attempts < $max)' "$inbox")
+  done
 }
 
 # $1=main checkout, $2=branch; prints the worktree that has the branch checked out, if any.
@@ -208,9 +320,12 @@ worktree_for() {
     awk -v ref="branch refs/heads/$branch" '/^worktree /{dir=substr($0, 10)} $0 == ref {print dir; exit}'
 }
 
-# $1=event JSON; routes it and returns 0 only when a claude pane is verifiably working on it.
+# $1=event JSON; prints a stable id for it, so the same activity is queued once.
+event_id() { jq -r '[.url, ([.newComments[].at] | max // ""), .ciRed, .conflict] | tostring' <<<"$1" | sha1sum | cut -c1-12; }
+
+# $1=event JSON; queues it for a live claude pane on the PR, or spawns a window. Returns 0 once handed off.
 dispatch() {
-  local event=$1 repo url item msg found pane win repo_dir arg number branch
+  local event=$1 repo url item msg found target pane win repo_dir arg number branch id
   repo="$(jq -r .repo <<<"$event")"
   url="$(jq -r .url <<<"$event")"
   number="$(jq -r .number <<<"$event")"
@@ -219,22 +334,17 @@ dispatch() {
   msg="$(message_of "$event")"
 
   if found="$(find_pane "$repo" "$item" "$branch")"; then
-    read -r pane win <<<"$found"
+    read -r target pane win <<<"$found"
     if [ "$is_dry_run" = 1 ]; then
-      echo "dry-run: $url -> send to $pane ($win): $msg"
+      echo "dry-run: $url -> queue for $target ($win): $msg"
       return 0
     fi
-    tmux send-keys -t "$pane" -l "$msg"
-    sleep 1
-    tmux send-keys -t "$pane" Enter
-    if wait_busy "$pane" 30; then
-      log "sent: $url -> $pane ($win), claude is working"
-      echo "sent: $url -> $pane ($win)"
-      return 0
-    fi
-    log "FAILED: $url -> $pane ($win), message sent but claude never went busy"
-    echo "failed: $url -> $pane ($win) did not go busy" >&2
-    return 1
+    id="$(event_id "$event")"
+    mkdir -p "$STATE_DIR/dates/$TODAY/dispatch"
+    inbox_add "$STATE_DIR/dates/$TODAY/dispatch/$item.inbox.jsonl" "$id" "$item" "$pane" "$url" "$msg"
+    log "queued: $url -> $target ($win) as $id"
+    echo "queued: $url -> $target ($win)"
+    return 0
   fi
 
   repo_dir="$WORKING_ROOT/$repo"
@@ -294,5 +404,11 @@ done <<<"$events"
 
 if [ "$should_dispatch" = 1 ] && [ "$is_dry_run" = 0 ]; then
   echo "$new_cache" >"$CACHE"
+  deliver_pending
+  [ -n "${PRS_STATUS_CURRENT_FILE:-}" ] || "$SCRIPTS_DIR/pr-age-tag.sh"
+  if [ -z "${PRS_STATUS_CURRENT_FILE:-}" ] && [ -d "$STATE_DIR/dates/$TODAY/dispatch" ]; then
+    "$SCRIPTS_DIR/day-status.sh" --date-dir "$STATE_DIR/dates/$TODAY" >/dev/null 2>&1 \
+      || log "day-status failed for $TODAY"
+  fi
 fi
 log "checked $(jq length <<<"$current") open PRs, $(grep -c . <<<"$events" || true) with new activity"

@@ -22,10 +22,18 @@
 #                    Parent dir is created if missing. Ignored when the window
 #                    already exists (skipped path).
 #
+# Before typing the invocation it waits for bootstrap-window.sh to publish its
+# outcome (pane options), then runs trust-gate.sh on the pane's cwd. A blocked
+# bootstrap or an unsafe untrusted repo means nothing is typed. When the active
+# profile has bucket_models.<bucket> (bucket = session name minus "AUTO-"),
+# `--model <m>` is added to the claude command. After launch it starts the
+# trust-dialog answerer (safe repos only) and window-watchdog.sh, detached.
+#
 # Outputs one status line on stdout:
-#   spawned     # new session or new window created and slash command sent
-#   skipped     # window already exists in the session; nothing changed
-#   failed: ... # tmux operation returned non-zero; reason follows
+#   spawned       # new session or new window created and slash command sent
+#   skipped       # window already exists in the session; nothing changed
+#   blocked: ...  # window created, claude not launched; blocked.md path or reason
+#   failed: ...   # tmux operation returned non-zero; reason follows
 
 set -u
 
@@ -56,7 +64,7 @@ die() { echo "failed: $*"; exit 1; }
 [ -n "$BOOTSTRAP_CMD" ]    || die "missing <bootstrap-cmd>"
 [ -n "$SLASH_INVOCATION" ] || die "missing <slash-invocation>"
 
-SCRIPTS_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPTS_DIR="$(CDPATH= cd "$(dirname "$0")" && pwd)"
 
 # Archive a prior-day session of this name (rename it with its creation date
 # postfix) so a new calendar day starts fresh instead of piling onto yesterday's
@@ -93,13 +101,111 @@ if [ -n "$LOG_PATH" ]; then
     || die "tmux pipe-pane $SESSION:$WIN_NAME -> $LOG_PATH"
 fi
 
-# Brief wait so send-keys doesn't fire before the pane's shell prompt is ready.
-sleep 0.3
+PANE=$(tmux display-message -p -t "=${SESSION}:${WIN_NAME}" '#{pane_id}') \
+  || die "tmux display-message $SESSION:$WIN_NAME"
+
+# $1=pane option name; prints its value, empty when unset.
+pane_opt() { tmux show-options -p -v -t "$PANE" "$1" 2>/dev/null || true; }
+
+# $@=command; runs it fully detached from this script's lifetime.
+detach() {
+  if command -v setsid >/dev/null 2>&1; then
+    setsid -f "$@" </dev/null >/dev/null 2>&1
+  else
+    nohup "$@" </dev/null >/dev/null 2>&1 &
+  fi
+}
+
+# Prints the active profile path (same order as the engine skill), or nothing.
+profile_path() {
+  local p
+  for p in "${AUTO_NEW_DAY_PROFILE:-}" "$HOME/.config/auto-new-day/profile.json" "$SCRIPTS_DIR/../profiles/default.json"; do
+    [ -n "$p" ] && [ -f "$p" ] && { echo "$p"; return; }
+  done
+}
+
+LAUNCH_CWD=$CWD
+ITEM_PREFIX=""
+case "$BOOTSTRAP_CMD" in
+  *bootstrap-window.sh*)
+    deadline=$((SECONDS + ${DISPATCH_BOOTSTRAP_TIMEOUT:-300}))
+    state=""
+    while [ "$SECONDS" -lt "$deadline" ]; do
+      state=$(pane_opt @and_bootstrap)
+      [ -n "$state" ] && break
+      # tmux exits 0 with empty output for a missing pane, so check the id too.
+      read -r id dead <<<"$(tmux display-message -p -t "$PANE" '#{pane_id} #{pane_dead}' 2>/dev/null)"
+      [ -n "${id:-}" ] || die "bootstrap pane exited in $SESSION:$WIN_NAME"
+      [ "$dead" = "1" ] && die "bootstrap pane died in $SESSION:$WIN_NAME"
+      sleep 0.5
+    done
+    [ -n "$state" ] || die "bootstrap did not finish within ${DISPATCH_BOOTSTRAP_TIMEOUT:-300}s in $SESSION:$WIN_NAME"
+    ITEM_PREFIX=$(pane_opt @and_item_prefix)
+    if [ "$state" = "blocked" ]; then
+      echo "blocked: ${ITEM_PREFIX:-$SESSION:$WIN_NAME}.blocked.md"
+      exit 0
+    fi
+    LAUNCH_CWD=$(tmux display-message -p -t "$PANE" '#{pane_current_path}')
+    ;;
+  *)
+    # Brief wait so send-keys doesn't fire before the pane's shell prompt is ready.
+    sleep 0.3
+    ;;
+esac
+
+trust=$("$SCRIPTS_DIR/trust-gate.sh" check "$LAUNCH_CWD" 2>&1) || true
+case "$trust" in
+  trusted|safe) ;;
+  *)
+    reason=${trust#unsafe: }
+    if [ -n "$ITEM_PREFIX" ]; then
+      mkdir -p "$(dirname "$ITEM_PREFIX")"
+      {
+        echo "# dispatch blocked"
+        echo
+        echo "when:   $(date -Iseconds)"
+        echo "reason: $reason"
+        echo "cwd:    $LAUNCH_CWD"
+      } >>"$ITEM_PREFIX.blocked.md"
+      echo "blocked: $ITEM_PREFIX.blocked.md"
+    else
+      echo "blocked: $reason"
+    fi
+    exit 0
+    ;;
+esac
+
+profile=$(profile_path)
+model=""
+if [ -n "$profile" ]; then
+  model=$(jq -r --arg b "${SESSION#AUTO-}" '.bucket_models[$b] // empty' "$profile" 2>/dev/null || true)
+fi
+model_re='^[][A-Za-z0-9._:-]+$'
+if [ -n "$model" ] && [[ "$model" =~ $model_re ]] && [[ "$SLASH_INVOCATION" != *"--model"* ]]; then
+  # Insert --model right after the first `claude` word of the invocation.
+  case "$SLASH_INVOCATION" in
+    "claude "*) SLASH_INVOCATION="claude --model $model ${SLASH_INVOCATION#claude }" ;;
+    *" claude "*) SLASH_INVOCATION="${SLASH_INVOCATION%% claude *} claude --model $model ${SLASH_INVOCATION#* claude }" ;;
+  esac
+fi
+# Turn off Claude Code's away recap: it prints after the closing block, so the block would not be the last thing on screen.
+if [[ "$SLASH_INVOCATION" != *awaySummaryEnabled* ]]; then
+  no_recap="--settings '{\"awaySummaryEnabled\":false}'"
+  case "$SLASH_INVOCATION" in
+    "claude "*) SLASH_INVOCATION="claude $no_recap ${SLASH_INVOCATION#claude }" ;;
+    *" claude "*) SLASH_INVOCATION="${SLASH_INVOCATION%% claude *} claude $no_recap ${SLASH_INVOCATION#* claude }" ;;
+  esac
+fi
 
 # Launch the slash command. The invocation must already be fully quoted by
 # the caller — passing it through send-keys verbatim avoids the bracketed-
 # paste race that a two-step type-then-Enter sequence introduces.
-tmux send-keys -t "=${SESSION}:${WIN_NAME}" "$SLASH_INVOCATION" C-m \
+tmux send-keys -t "$PANE" "$SLASH_INVOCATION" C-m \
   || die "tmux send-keys $SESSION:$WIN_NAME"
+
+[ "$trust" = "safe" ] && detach "$SCRIPTS_DIR/trust-gate.sh" answer "$PANE"
+[ -n "$ITEM_PREFIX" ] && detach "$SCRIPTS_DIR/window-watchdog.sh" "$PANE" "$ITEM_PREFIX"
+
+"$SCRIPTS_DIR/pr-age-tag.sh" "=${SESSION}:${WIN_NAME}"
 
 echo "spawned"

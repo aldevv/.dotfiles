@@ -215,6 +215,9 @@ export $(grep -v '^#' ~/.machine_metadata | xargs)
 # commit unreachable when the scan exits non-zero. Without pipefail, the pipe's
 # overall exit code is the printf's (always 0) and the scan's BLOCKED status
 # silently slips by — that's how an earlier ad-hoc run committed flagged files.
+# Rebuild generated references whose sources changed (no-op when current), so a
+# hand edit never ships a stale rendered copy.
+"$HOME/.claude/skills/report/scripts/show-format.sh" build >/dev/null 2>&1 || true
 local_files=$( { git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u)
 if [ -n "$local_files" ]; then
   if ! printf '%s\n' "$local_files" | "$HOME/.claude/skills/sync-dotfiles/scripts/precommit-scan.sh"; then

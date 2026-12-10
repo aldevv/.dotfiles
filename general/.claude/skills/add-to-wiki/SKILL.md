@@ -1,7 +1,7 @@
 ---
 name: add-to-wiki
 description: Save a note, recipe, or how-to into the personal wiki under $WIKI (typically ~/.local/share/wiki). Decides the right path inside the existing folder topology, appends to an existing markdown file when there's a natural fit, creates a new file when there isn't, and respects the wiki's markdown conventions (# top-level heading, ## subheadings, fenced code blocks, backticks for inline code). Triggers on "/add-to-wiki", "add to my wiki", "add this to the wiki", "save in my wiki", "save this in my wiki", "save this in the wiki", "note this in my wiki", "wiki this", "put this in the wiki", "remember this in my wiki <path/subject>", or any explicit ask to persist a note in the personal wiki tree. Do NOT trigger for CLAUDE.md saves (use `claude-md-save`), for project docs that belong inside a repo, for ephemeral memory, or for `~/notes/` (this skill targets $WIKI specifically). On contested triggers, "save in my claude" wins for CLAUDE.md and "save in my wiki" wins for the wiki — read the user's phrasing literally.
-argument-hint: [path/inside/wiki.md] | [section <heading>]
+argument-hint: "[path/inside/wiki.md] | [section <heading>]"
 ---
 
 # add-to-wiki

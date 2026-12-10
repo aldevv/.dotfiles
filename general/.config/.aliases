@@ -89,7 +89,6 @@ alias srcdirenv='eval "$(direnv hook zsh)"'
 alias srcenv='. _srcenv'
 alias addpath='. _addpath'
 alias G="lazygit"
-alias claudeui="nix run github:k3d3/claude-desktop-linux-flake --impure "
 
 alias getgi="git forgit ignore" # create git ignore 
 alias qmkr="cd $HOME/qmk_firmware && make lily58:mine && make lily58:mine:flash; cd -"
@@ -231,11 +230,6 @@ alias dgpA="personal-push-all"
 # development
 alias sv='. _sv' # previously sa
 alias sar='. installReq'
-alias nixfst="nix flake show templates"
-alias nixfi="nix flake init"
-alias nixfit="nix flake init -t " #templates#simpleContainer
-alias nixd="nix develop"
-alias nix-s="nix-shell -p" # nix-shell -p cowsay --command "cowsay hello"
 alias localstack="docker run --rm  -dit -p 4566:4566 -p 4510-4559:4510-4559 localstack/localstack"
 alias q="tgpt -i"
 alias Q="quick"
@@ -292,24 +286,6 @@ nordcolombia() {
 
 e.() {
 	bat .env
-}
-
-nixs() {
-	# run with --cache to refresh cache
-	local cache_file=~/.cache/nix/nix-env-qaP
-
-	if [[ "$1" =~ ^--?c(ache)?$ ]]; then
-		mkdir -p $(dirname $cache_file)
-		echo -n "Caching packages.."
-		nix-env -qaP '*' >$cache_file
-		echo " 🏁"
-	else
-		grep -iE "$1" $cache_file
-	fi
-}
-
-nixi() {
-	nix-env -iA nixpkgs.$1
 }
 
 

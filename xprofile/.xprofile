@@ -137,9 +137,9 @@ status_bar &
 
 
 
-# NOTE: the systemd should do this
-# [[ -n $(command -v autorandr) ]] &&
-# 	autorandr --change &>/dev/null &
+# systemd's autorandr.service runs at boot before X is up, so apply the profile at login too
+[[ -n $(command -v autorandr) ]] &&
+	autorandr --change &>/dev/null &
 
 hacks() {
   if [[ -f /usr/lib/polkit-kde-authentication-agent-1 ]]; then

@@ -1,19 +1,16 @@
 #!/usr/bin/env bash
-# Launch the auto-new-day sweep in $TERMINAL (fallback kitty) with tmux attached.
-# Invoked by auto-new-day-sweep.service on weekday mornings (America/Bogota;
-# inspect the schedule with --show-time, change it with --set-time HH:MM).
-# When the user sits down, they open the terminal window and see the sweep
-# report in the AUTO-new-day tmux session (one `sweep` window). Four sibling
-# sessions get created lazily by the sweep when they have work:
-# AUTO-inreview (own In-Review tickets needing comment-fix, dispatched to
-# the pack's fix-bug wrapper + /report), AUTO-inprogress (unstarted In Progress tickets,
-# dispatched to /<workflow>), AUTO-inreview-others (up to 5 teammate PRs
-# that need review, dispatched to the review wrapper skill), and
-# AUTO-ready-to-merge (own PRs already approved by the configured approvers, one plain-shell
-# window each parked on the PR branch so the operator can merge; no claude,
-# the sweep never merges). The launcher only manages AUTO-new-day's lifecycle;
-# the other four live across days so the operator doesn't lose in-flight
-# reviews or multi-day impl work on the next morning tick.
+# Start the auto-new-day sweep in the AUTO-new-day tmux session (one `sweep`
+# window) and attach $TERMINAL (fallback kitty) when a display exists.
+# Invoked by auto-new-day-sweep.service on weekday mornings (inspect the
+# schedule with --show-time, change it with --set-time HH:MM).
+# The sweep pane runs scripts/run-sweep.sh: headless `claude -p` with caps and
+# a watchdog, then an interactive `claude --resume` of the same conversation,
+# so the window stays open for the operator. Under systemd the launcher waits
+# for the sweep and exits with its result, so OnFailure= fires on a failed run.
+# The sweep creates the other AUTO-* sessions lazily (one per bucket with work).
+# Its pre-sweep cleanup closes idle AUTO-* windows created before today (busy
+# ones and the sweep's own session are kept, every closed conversation is
+# logged with its resume command). The launcher only manages AUTO-new-day.
 
 set -u
 
@@ -143,7 +140,7 @@ fi
 
 # --- install mode (setup, then exit) ---
 if [ "$INSTALL" = "1" ]; then
-  SKILL_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+  SKILL_DIR="$(CDPATH= cd "$(dirname "$0")/.." && pwd)"
   SRC_DIR="$SKILL_DIR/references/systemd"
   DST_DIR="$HOME/.config/systemd/user"
 
@@ -161,6 +158,7 @@ if [ "$INSTALL" = "1" ]; then
   _sd="${AUTO_NEW_DAY_STATE_DIR:-$(_pget .state_dir)}"; _sd="${_sd:-$HOME/.local/state/auto-new-day}"
   _wr="${AUTO_NEW_DAY_WORKING_ROOT:-$(_pget .working_root)}"; _wr="${_wr:-$HOME}"
   _tzval="${AUTO_NEW_DAY_TZ:-$(_pget .tz)}"; _tz="${_tzval:+ $_tzval}"
+  _pre="${AUTO_NEW_DAY_PRE_SWEEP_DIR:-$(_pget .pre_sweep_dir)}"
 
   echo "==> creating dirs (state dir: $_sd)"
   mkdir -p "$DST_DIR" "$HOME/.cache/auto-new-day-sweep" \
@@ -169,18 +167,20 @@ if [ "$INSTALL" = "1" ]; then
   echo "==> stopping timer (if running) to avoid mid-cp race"
   systemctl --user stop auto-new-day-sweep.timer prs-status.timer 2>/dev/null || true
 
-  echo "==> installing unit files (substituting launcher path, dirs, timezone, slash)"
+  echo "==> installing unit files (substituting launcher path, dirs, timezone, slash, profile, pre-sweep dir)"
   # A domain pack can point the unit's ExecStart at its own entrypoint (which
   # then delegates back here); default is this launcher.
   _launcher="${AUTO_NEW_DAY_LAUNCHER:-$SKILL_DIR/scripts/launch-auto-new-day.sh}"
   _slash="${AUTO_NEW_DAY_SLASH:-/auto-new-day:new-day}"
-  for _u in auto-new-day-sweep.service auto-new-day-sweep.timer prs-status.service prs-status.timer; do
+  for _u in auto-new-day-sweep.service auto-new-day-sweep.timer auto-new-day-notify-failure.service prs-status.service prs-status.timer; do
     sed -e "s#__LAUNCHER__#$_launcher#g" \
       -e "s#__SCRIPTS_DIR__#$SKILL_DIR/scripts#g" \
       -e "s#__WORKING_ROOT__#$_wr#g" \
       -e "s#__STATE_DIR__#$_sd#g" \
       -e "s#__TZ__#$_tz#g" \
       -e "s#__SLASH__#$_slash#g" \
+      -e "s#__PROFILE__#$_prof#g" \
+      -e "s#__PRE_SWEEP_DIR__#$_pre#g" \
       "$SRC_DIR/$_u" >"$DST_DIR/$_u"
   done
 
@@ -202,7 +202,7 @@ fi
 
 # --- show/set schedule mode (inspect or update timer, then exit) ---
 TIMER_DST="$HOME/.config/systemd/user/auto-new-day-sweep.timer"
-TIMER_SRC="$(cd "$(dirname "$0")/.." && pwd)/references/systemd/auto-new-day-sweep.timer"
+TIMER_SRC="$(CDPATH= cd "$(dirname "$0")/.." && pwd)/references/systemd/auto-new-day-sweep.timer"
 
 if [ "$SHOW_TIME" = "1" ]; then
   if [ ! -f "$TIMER_DST" ]; then
@@ -254,15 +254,17 @@ if [ -n "$SET_TIME" ]; then
 fi
 
 # --- session + log paths ---
-SESSION=AUTO-new-day
-[ "$DRY_RUN" = "1" ] && SESSION=AUTO-new-day-dryrun
+SESSION="${AUTO_NEW_DAY_SESSION:-AUTO-new-day}"
+[ "$DRY_RUN" = "1" ] && SESSION="$SESSION-dryrun"
 LOG_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/auto-new-day-sweep"
 SWEEP_LOG="$LOG_DIR/sweep.log"
 [ "$DRY_RUN" = "1" ] && SWEEP_LOG="$LOG_DIR/sweep-dryrun.log"
 STATE_DIR="${AUTO_NEW_DAY_STATE_DIR:-$HOME/.local/state/auto-new-day}"
 LOCK_FILE="$STATE_DIR/.sweep.lock"
-SENTINEL_DIR="$LOG_DIR/sentinels"
-mkdir -p "$LOG_DIR" "$STATE_DIR/dispatch" "$STATE_DIR/done" "$SENTINEL_DIR"
+SCRIPTS_DIR="$(CDPATH= cd "$(dirname "$0")" && pwd)"
+SESSION_ID=$(cat /proc/sys/kernel/random/uuid)
+STATUS_FILE="$LOG_DIR/runs/$SESSION_ID.json"
+mkdir -p "$LOG_DIR/runs" "$STATE_DIR/dispatch" "$STATE_DIR/done"
 
 [ "$DRY_RUN" = "1" ] && log "DRY RUN: tmux session=$SESSION, log=$SWEEP_LOG"
 [ "$FORCE" = "1" ]   && log "FORCE: ignoring per-repo dispatch markers"
@@ -273,164 +275,114 @@ if [ -s "$SWEEP_LOG" ]; then
   mv -f "$SWEEP_LOG" "${SWEEP_LOG}.$(date -r "$SWEEP_LOG" +%F 2>/dev/null || date +%F).old"
 fi
 ls -1t "${SWEEP_LOG}".*.old 2>/dev/null | tail -n +8 | xargs -r rm -f --
+ls -1t "$LOG_DIR"/runs/*.json "$LOG_DIR"/runs/*.env 2>/dev/null | tail -n +61 | xargs -r rm -f --
 
-# 2. Need a graphical session to render a terminal. Touch a sentinel so the
-#    user's interactive shell can surface "the morning sweep had no DISPLAY"
-#    on next login instead of failing silently.
-if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
-  date -Iseconds > "$SENTINEL_DIR/NO_DISPLAY"
-  log "no DISPLAY/WAYLAND_DISPLAY; skipping (no graphical session)"
-  exit 0
-fi
-rm -f "$SENTINEL_DIR/NO_DISPLAY"
-
-# 3. Preflight: every binary the sweep depends on must resolve under THIS
-#    process's PATH (which is the systemd unit's PATH when fired from the
-#    timer). Failing here writes a FAILED sentinel and exits non-zero so the
-#    unit's exit status reflects reality, instead of opening an empty pane
-#    nine hours later.
 fail() {
-  date -Iseconds > "$SENTINEL_DIR/FAILED"
-  printf 'FAILED %s\n' "$*" >> "$SENTINEL_DIR/FAILED"
   log "ERROR: $*"
+  touch "$STATE_DIR/.sweep-notified"
+  if [ -n "${AUTO_NEW_DAY_NOTIFY_CMD:-}" ]; then
+    $AUTO_NEW_DAY_NOTIFY_CMD "auto-new-day launcher failed" "$*" || true
+  else
+    notify-send -u critical -a auto-new-day "auto-new-day launcher failed" "$*" 2>/dev/null || true
+  fi
   exit 1
 }
-for bin in tmux jq git gh claude; do
+
+# 2. tmux and flock are all the launcher needs; run-sweep.sh preflights the rest
+#    and reports failures in the pane, the day's report and a notification.
+for bin in tmux flock; do
   command -v "$bin" >/dev/null 2>&1 || fail "missing required binary: $bin (PATH=$PATH)"
 done
-rm -f "$SENTINEL_DIR/FAILED"
 
-# 4. Pick terminal: $TERMINAL if set+available, otherwise kitty, then st.
+# 3. The sweep lock lives as long as the sweep: run-sweep.sh holds it until the
+#    headless run ends. Never unlink it, or a second launcher locks a new inode.
+#    The launcher holds it only while it replaces the session, and keeps fd 9
+#    away from tmux and the terminal so they never pin it.
+exec 9>>"$LOCK_FILE"
+flock -n 9 || fail "a sweep is already running (lock: $LOCK_FILE); not starting another"
+
+# 4. Never kill the previous AUTO-new-day session: the operator reviews it
+#    later. Rename it aside (`tmux attach -t AUTO-new-day-prev-<weekday>-<hhmm>`)
+#    so today's sweep gets a clean session.
+if tmux has-session -t "$SESSION" 2>/dev/null 9>&-; then
+  archive="${SESSION}-prev-$(date +%A-%H%M | tr 'A-Z' 'a-z')"
+  log "renaming previous $SESSION to $archive (kept open for review)"
+  tmux rename-session -t "$SESSION" "$archive" 9>&- || true
+fi
+
+SLASH_CMD="${AUTO_NEW_DAY_SLASH:-/auto-new-day:new-day}"
+[ "$DRY_RUN" = "1" ] && SLASH_CMD="$SLASH_CMD --dry-run"
+[ "$FORCE" = "1" ]   && SLASH_CMD="$SLASH_CMD --force"
+EXPECT_REPORT=(--expect-report)
+[ "$DRY_RUN" = "1" ] && EXPECT_REPORT=()
+if [ -n "$DATE_PHRASE" ]; then
+  RESOLVED_DATE=$("$SCRIPTS_DIR/resolve-date.sh" $DATE_PHRASE) \
+    || fail "bad date phrase: $DATE_PHRASE"
+  SLASH_CMD="$SLASH_CMD --date $RESOLVED_DATE"
+  EXPECT_REPORT=()
+  log "date replay requested: $DATE_PHRASE -> $RESOLVED_DATE"
+fi
+
+# 5. The pane runs run-sweep.sh directly (no typed keys). tmux panes take their
+#    environment from the tmux server, which may predate this unit, so PATH and
+#    every AUTO_NEW_DAY_* variable go through an env file the pane sources.
+ENV_FILE="$LOG_DIR/runs/$SESSION_ID.env"
+{
+  printf 'export PATH=%q\n' "$PATH"
+  while IFS='=' read -r name _; do
+    printf 'export %s=%q\n' "$name" "${!name}"
+  done < <(env | grep -E '^AUTO_NEW_DAY_[A-Z_]*=')
+} >"$ENV_FILE"
+pane_cmd=$(printf '. %q && exec ' "$ENV_FILE"; printf '%q ' "$SCRIPTS_DIR/run-sweep.sh" --session-id "$SESSION_ID" --status-file "$STATUS_FILE" "${EXPECT_REPORT[@]}" -- "$SLASH_CMD")
+
+log "creating tmux session $SESSION (session id $SESSION_ID); piping pane to $SWEEP_LOG"
+SWEEP_PANE=$(tmux new-session -d -P -F '#{pane_id}' -s "$SESSION" -c "${AUTO_NEW_DAY_WORKING_ROOT:-$PWD}" -n sweep "$pane_cmd" 2>&1 9>&-) \
+  || fail "tmux new-session $SESSION failed: $SWEEP_PANE"
+tmux set-option -t "$SWEEP_PANE" remain-on-exit on >/dev/null 2>&1 9>&- || true
+tmux pipe-pane -t "$SWEEP_PANE" -o "cat >> '$SWEEP_LOG'" 9>&- \
+  || fail "tmux pipe-pane to $SWEEP_LOG failed"
+exec 9>&-
+
+sleep 1
+[ "$(tmux display-message -p -t "$SWEEP_PANE" '#{pane_dead}' 2>/dev/null)" = "0" ] \
+  || fail "sweep pane $SWEEP_PANE died on start; see $SWEEP_LOG"
+
+# 6. Attach a terminal only when there is a display. Without one the sweep still
+#    runs; the operator attaches later.
 term=${TERMINAL:-}
 if [ -z "$term" ] || ! command -v "$term" >/dev/null 2>&1; then
   for cand in kitty st alacritty foot wezterm xterm; do
     if command -v "$cand" >/dev/null 2>&1; then term="$cand"; break; fi
   done
 fi
-if [ -z "$term" ] || ! command -v "$term" >/dev/null 2>&1; then
-  fail "no terminal available (TERMINAL=${TERMINAL:-unset}, kitty/st/alacritty/foot/wezterm/xterm all missing)"
+if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
+  log "no DISPLAY/WAYLAND_DISPLAY; sweep runs without a terminal. Attach with: tmux attach -t $SESSION"
+elif [ -z "$term" ]; then
+  log "no terminal found; sweep runs without one. Attach with: tmux attach -t $SESSION"
+else
+  log "launching $term attached to $SESSION"
+  case "$(basename "$term")" in
+    kitty) setsid "$term" --title "auto-new-day-sweep" tmux attach -t "$SESSION" </dev/null >/dev/null 2>&1 & ;;
+    *) setsid "$term" -e tmux attach -t "$SESSION" </dev/null >/dev/null 2>&1 & ;;
+  esac
+  disown 2>/dev/null || true
 fi
 
-# 5. Acquire a non-blocking lock so a manual `/auto-new-day` triggered while the
-#    timer's sweep is still running can't double-write state.json. Holds the
-#    lock for the lifetime of this script (released on exit).
-exec 9>"$LOCK_FILE"
-if ! flock -n 9; then
-  log "another sweep is already running (lock: $LOCK_FILE); exiting"
+# 7. Under systemd (INVOCATION_ID set) or with AUTO_NEW_DAY_WAIT=1, wait for the
+#    sweep and exit with its result so the unit's status and OnFailure= are real.
+[ -n "${INVOCATION_ID:-}" ] || [ "${AUTO_NEW_DAY_WAIT:-0}" = "1" ] || exit 0
+log "waiting for the sweep to finish (status: $STATUS_FILE)"
+while [ ! -s "$STATUS_FILE" ]; do
+  if [ "$(tmux display-message -p -t "$SWEEP_PANE" '#{pane_dead}' 2>/dev/null)" != "0" ]; then
+    [ -s "$STATUS_FILE" ] && break
+    log "ERROR: sweep pane $SWEEP_PANE is gone and wrote no status"
+    exit 1
+  fi
+  sleep "${AUTO_NEW_DAY_WAIT_POLL_SEC:-15}"
+done
+if jq -e '.ok' "$STATUS_FILE" >/dev/null 2>&1; then
+  log "sweep finished OK"
   exit 0
 fi
-# Remove the lock file when the launcher exits cleanly. The FD-held flock
-# survives unlink, so a racing second launcher's flock -n still correctly
-# fails while we're alive; the file just isn't left lying around afterwards.
-trap 'rm -f "$LOCK_FILE" 2>/dev/null || true' EXIT
-
-# 6. Safe kill of the previous AUTO-new-day session. If yesterday's session
-#    still has non-sweep windows (a manual mid-day re-run, or an ad-hoc
-#    window the operator opened in it), DON'T destroy them; rename the
-#    session aside so the user can `tmux attach -t AUTO-new-day-prev-<weekday>`
-#    later. Today's sweep then gets a clean session.
-if tmux has-session -t "$SESSION" 2>/dev/null; then
-  non_sweep=$(tmux list-windows -t "$SESSION" -F '#{window_name}' 2>/dev/null | grep -vxE 'sweep|placeholder' | wc -l | tr -d ' ')
-  if [ "${non_sweep:-0}" -gt 0 ]; then
-    archive="${SESSION}-prev-$(date +%A-%H%M | tr 'A-Z' 'a-z')"
-    log "previous $SESSION has $non_sweep non-sweep window(s); renaming to $archive"
-    tmux rename-session -t "$SESSION" "$archive" || true
-  else
-    log "killing stale $SESSION (no in-flight work)"
-    tmux kill-session -t "$SESSION" 2>/dev/null || true
-  fi
-fi
-
-# 7. Plan: start claude INTERACTIVELY (no prompt arg) inside the pane, then
-#    type the slash command into claude's prompt via a second send-keys.
-#    Rationale: passing the slash command as a positional arg to claude
-#    makes it run as a one-shot and exit when the prompt completes. We want
-#    claude to STAY OPEN after the sweep finishes so the operator can ask
-#    follow-up questions or just read the report. If the operator manually
-#    closes claude (/exit, Ctrl-D), control returns to the pane's default
-#    shell — combined with `remain-on-exit on` and the pane process being
-#    just a regular shell, the pane stays as a usable terminal.
-#
-#    NOTE: do not pipe claude's stdout (e.g. `| tee`) — claude detects
-#    non-TTY and skips its interactive TUI, which manifests as a "frozen"
-#    pane. Logging is done out-of-band via `tmux pipe-pane` below, which
-#    captures pane output without breaking the pane's TTY-ness.
-SLASH_CMD="${AUTO_NEW_DAY_SLASH:-/auto-new-day:new-day}"
-[ "$DRY_RUN" = "1" ] && SLASH_CMD="$SLASH_CMD --dry-run"
-[ "$FORCE" = "1" ]   && SLASH_CMD="$SLASH_CMD --force"
-if [ -n "$DATE_PHRASE" ]; then
-  # Validate the date phrase BEFORE we spawn anything; resolve-date.sh prints
-  # a usage hint on stderr and exits 1 if it can't parse.
-  RESOLVED_DATE=$("$(dirname "$0")/resolve-date.sh" $DATE_PHRASE) \
-    || fail "bad date phrase: $DATE_PHRASE"
-  SLASH_CMD="$SLASH_CMD --date $RESOLVED_DATE"
-  log "date replay requested: $DATE_PHRASE -> $RESOLVED_DATE"
-fi
-
-# 8. Create the session detached, wire the log via pipe-pane, wait briefly
-#    for the pane's shell to draw its prompt, then start claude interactively.
-#    Wait again for claude's TUI to render before sending the slash command.
-#    The short sleeps avoid races where send-keys fires before readline (or
-#    claude's input loop) is ready and the leading keystrokes get eaten.
-log "creating tmux session $SESSION; piping pane to $SWEEP_LOG"
-# Capture the pane id up front and target it directly. A pane id ("%N") never
-# moves, unlike the "$SESSION:sweep" name target used before, which can go
-# briefly unresolvable while a fresh server settles.
-SWEEP_PANE=$(tmux new-session -d -P -F '#{pane_id}' -s "$SESSION" -c "${AUTO_NEW_DAY_WORKING_ROOT:-$PWD}" -n sweep 2>&1) \
-  || fail "tmux new-session $SESSION failed: $SWEEP_PANE"
-tmux set-option -t "$SWEEP_PANE" remain-on-exit on >/dev/null 2>&1 || true
-tmux pipe-pane -t "$SWEEP_PANE" -o "cat >> '$SWEEP_LOG'" \
-  || fail "tmux pipe-pane to $SWEEP_LOG failed"
-
-# Step 6 kills the last session, and the morning timer often fires with no tmux
-# server running at all, so this new-session usually boots a FRESH server that
-# re-sources tmux.conf (tpm, theme, if-shell host probes). While the server
-# settles, a client command can block or the target can be briefly unresolvable,
-# so the old fixed-cadence loop could burn all 40 retries before the server ever
-# answered and then fail opaquely. Wait on a wall-clock deadline instead, and
-# keep tmux's stderr so a real failure reports WHY.
-#
-# send-keys returns 0 even for a DEAD pane (tmux 3.7b), so a launch is only
-# counted once the pane is confirmed alive (#{pane_dead}=0); if its shell exits
-# on startup we fail loudly instead of reporting a dead pane as launched.
-#
-# Verified on claude v2.1.140: passing the slash command as a positional argv
-# (`claude "/slash ..."`) launches claude with the prompt pre-filled, runs the
-# slash command, and STAYS INTERACTIVE afterwards. send-keys (not a positional
-# exec) is still required so the shell-fallthrough on claude-exit works.
-launched=0
-last_err=""
-deadline=$((SECONDS + 45))
-while [ "$SECONDS" -lt "$deadline" ]; do
-  case "$(tmux display-message -p -t "$SWEEP_PANE" '#{pane_dead}' 2>/dev/null)" in
-    0)
-      # server responsive, pane alive: let the shell start its line editor so
-      # the leading keystrokes aren't eaten, then type the launch command
-      sleep 0.3
-      last_err=$(tmux send-keys -t "$SWEEP_PANE" "claude --dangerously-skip-permissions \"$SLASH_CMD\"" C-m 2>&1) \
-        && { launched=1; break; }
-      ;;
-    1) fail "sweep pane $SWEEP_PANE died before claude could start (its shell exited on launch)" ;;
-    *) : ;; # server still booting or pane not resolvable yet; keep waiting
-  esac
-  sleep 0.25
-done
-[ "$launched" = "1" ] \
-  || fail "could not launch claude in $SESSION ($SWEEP_PANE) within deadline; last tmux error: ${last_err:-<server never became responsive>}"
-
-# 9. Attach via the terminal. kitty takes the command as positional args;
-#    everything else (st, alacritty, foot, wezterm, xterm) takes -e. Don't
-#    `exec` — we want this script to exit cleanly so systemd marks the unit
-#    finished after launch, instead of "active" for the entire day while the
-#    terminal window is open. Run the terminal in the background and detach.
-log "launching $term attached to $SESSION"
-case "$(basename "$term")" in
-  kitty)
-    setsid "$term" --title "auto-new-day-sweep" tmux attach -t "$SESSION" </dev/null >/dev/null 2>&1 &
-    ;;
-  *)
-    setsid "$term" -e tmux attach -t "$SESSION" </dev/null >/dev/null 2>&1 &
-    ;;
-esac
-disown 2>/dev/null || true
-exit 0
+log "ERROR: sweep failed: $(jq -r '.reason' "$STATUS_FILE" 2>/dev/null)"
+exit 1

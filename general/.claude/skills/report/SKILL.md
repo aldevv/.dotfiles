@@ -1,7 +1,7 @@
 ---
 name: report
-description: Analyze a diff, compose review notes that explain complex flows or difficult paths, then open a Hunk session as a pane inside the caller claude session's current tmux window with the notes already attached. Also the home of the shared review/report output-format references (`references/diff-note-format.md`, `references/format.md`) that every review and own-work skill follows. Requires tmux + `hunk` CLI. Use when the user types `/report`, `/report-review`, asks to "open hunk", "review with hunk", "show changes in hunk", or wants to review a PR/branch/commit interactively in the Hunk TUI. Do NOT trigger for plain PR review prose with no Hunk/TUI mention (use `code-review:code-review`), for posting a comment on an existing PR/MR thread (use `add-comment`), for whole-plugin audits (use `neovim-plugin-review`), or when not inside tmux.
-argument-hint: [target]   # e.g. "main...feature", "HEAD~1", "--pr 581", "pr 30", or a bare PR number. Omit for current-branch vs upstream default.
+description: Analyze a diff, compose review notes that explain complex flows or difficult paths, then open a Hunk session as a pane inside the caller claude session's current tmux window with the notes already attached. Also the home of the shared review/report output-format references (`references/diff-note-format.md`, `references/format.md`) that every review and own-work skill follows. Requires tmux + `hunk` CLI. `/report open` (or "open the report in mdp") shows the last closing block a run printed in mdp. Use when the user types `/report`, `/report-review`, asks to "open hunk", "review with hunk", "show changes in hunk", or wants to review a PR/branch/commit interactively in the Hunk TUI. Do NOT trigger for plain PR review prose with no Hunk/TUI mention (use `code-review:code-review`), for posting a comment on an existing PR/MR thread (use `add-comment`), for whole-plugin audits (use `neovim-plugin-review`), or when not inside tmux.
+argument-hint: "[target | open [pdf] [<ticket>] | format [pdf|nvim|less]]"
 allowed-tools:
   - Bash
   - Read
@@ -16,6 +16,14 @@ Open the Hunk TUI and attach review notes for any complex flows or difficult pat
 
 **User input**: $ARGUMENTS
 
+## `/report open`
+
+When the argument is `open` or `--open` (optionally followed by a ticket id or a path), run `"$HOME/.claude/skills/report/scripts/open-report.sh" [<ticket>]` and stop: it opens the closing block this item last printed, the same report shown in Claude, in mdp. `open pdf` / "open in pdf" runs `open-report.sh pdf [<ticket>]` instead: it renders the block to `closing.pdf` next to it and opens only that, no mdp. With no ticket it uses the one in the current git branch, else the newest block. Blocks are saved to `closing.md` in the item folder by the `closing-hook.py` Stop hook. If it says none was found and this session printed a closing block, write that block verbatim to `$("$HOME/.claude/skills/report/scripts/report-path.sh" --dir <TICKET>)/closing.md` and run it again.
+
+## `/report format`
+
+When the argument is `format` (optionally `format pdf` / `format nvim` / `format less`), run `"$HOME/.claude/skills/report/scripts/show-format.sh" [pdf|nvim|less]` and stop. With no viewer it opens `references/format-example.rendered.md`, the closing-block example as it displays, in mdp. `pdf` (also `--pdf`, or the operator asking for a PDF) opens `references/format-example.pdf` instead and does not open mdp. `nvim`/`less` show the raw example (`references/format-example.md`, rules in `references/format.md`) in a pane to the right. No Hunk, no diff work.
+
 ## Canonical CLI reference (read first)
 
 The bundled `hunk-review` SKILL at `$(hunk skill path)` is the source of truth for every `hunk session ...` invocation, payload shape, flag, and error message. This skill layers a workflow on top: tmux orchestration, parallelism, pre-supplied comments, a diff-line validator, and a hook-install prompt. Do NOT restate CLI semantics here — when something is unclear about a `hunk session ...` command, go read the bundled skill.
@@ -25,6 +33,9 @@ Round 1 already loads it (`cat "$(hunk skill path)"`). Treat that read as mandat
 ## Files
 
 - `scripts/hunk-pre-pr.sh` — the PreToolUse hook this skill optionally installs. Read it directly when you need to know what runs: `cat "$HOME/.claude/skills/report/scripts/hunk-pre-pr.sh"`.
+- `scripts/report-path.sh --dir <TICKET>`: the item folder (`~/reports/<date>/[<status>/]<TICKET>-<slug>/`) holding `closing.md`, `report-<N>.md` and `evidence/`. `scripts/evidence.sh` saves one check into `evidence/<NN>-<name>`; `scripts/closing-hook.py` (global Stop hook in `my-settings.json`) saves each printed closing block as `closing.md` and, in dispatched windows, checks it with `scripts/check-block.py`; `scripts/open-report.sh` opens it in mdp.
+- `scripts/show-format.sh` + `references/format-example.md`: the `/report format` viewer and the closing-block example it opens. `/auto-new-day format` and `/auto-new-day-work:new-day format` run the same script.
+- `references/format-example.pdf` and `references/format-example.rendered.md`: the example rendered as it displays (PDF, and markdown for mdp), both committed as references. `show-format.sh build` rebuilds it when the example, `scripts/format-example.css` or `scripts/render-format-pdf.py` is newer; the `format-pdf-refresh.sh` PostToolUse hook runs that after any edit to those files, so never edit the PDF by hand. The work pack links it as `references/closing-format.pdf`.
 - `scripts/report-path.sh` — resolves where the written report goes (status segment in `AUTO-` sessions, `report-<N>.md` numbering, folder migration between stages). Shared with `find-bug` / `find-bug-work`. See "Written report on disk".
 - `references/review-guidance.md` — comment scope (what to flag, what to skip) plus tone rules and a worked example. Read at Round 3 before deciding what to apply.
 - `references/examples.md` — curated good / bad concrete Hunk notes the operator has explicitly labeled in prior sessions. Read at Round 3 alongside `review-guidance.md` so you can pattern-match on shape before applying. Also the file to update when the operator labels a note good or bad in the current session — see "Operator feedback → examples.md" below.
@@ -83,7 +94,7 @@ If the work being reviewed in Hunk addressed reviewer feedback on an existing PR
 **Detection — fire any of these:**
 - The caller passes `pr_feedback=<path>` in `$ARGUMENTS`, where `<path>` is a JSON file with a top-level `pr_feedback: [...]` array (schema below).
 - `fix-bug` Phase 7b, `impl-connector` Step 6 post-implementation, or any orchestrator skill that just walked an End-of-phase recap hands you the same JSON.
-- Auto-detect from environment: if `$HOME/work/.auto-new-day/dispatch/<TICKET>.json` exists where `<TICKET>` is the lowercased ticket id from the current branch (`cxh-NNNN-...` style), AND the file has a `feedback` array, AND the latest commit (HEAD) was authored in the current session (heuristic: `git log -1 --format=%ar HEAD` is "X seconds/minutes ago" rather than hours/days), parse the dispatch and treat it as the payload. The dispatch's `feedback[]` entries carry `author`, `path`, `line`, `body`, and `source` — map these to the schema below.
+- Auto-detect from environment: if `<state_dir>/dates/<DATE>/dispatch/<TICKET>.json` exists (`$AUTO_NEW_DAY_DATE_DIR/dispatch/` first, else the newest date) where `<TICKET>` is the lowercased ticket id from the current branch (`cxh-NNNN-...` style), AND the file has a `feedback` array, AND the latest commit (HEAD) was authored in the current session (heuristic: `git log -1 --format=%ar HEAD` is "X seconds/minutes ago" rather than hours/days), parse the dispatch and treat it as the payload. The dispatch's `feedback[]` entries carry `author`, `path`, `line`, `body`, and `source` — map these to the schema below.
 - Auto-detect from the latest commit message: `git log -1 --format=%B HEAD` contains a PR-fix marker (`fix: address PR feedback`, `Fixes PR #NN comments`, `Addresses <author>'s review`, or a recent commit that named the PR review explicitly). When this fires WITHOUT a structured payload, you don't have the verbatim quotes — fall back to the analysis path and skip per-thread notes.
 
 **Payload schema** (`pr_feedback[]` entries):
@@ -117,9 +128,9 @@ The three note categories are additive: orientation + per-reviewer + complex-flo
 
 If detection picks up a context (e.g. dispatch JSON exists) but the payload turns out to be empty (`feedback: []`) or missing required fields, fall back to the analysis path and surface to the user that the payload was malformed.
 
-**Chat-visible table, in addition to the Hunk notes.** The Hunk notes above live inside the TUI; the operator's chat transcript should show the same attribution without opening Hunk. Right after applying the batch, print the shared **Addressed-feedback table** (`references/format.md` → "Addressed-feedback table") to chat: one row per `pr_feedback[]` entry, same set as the Hunk notes (don't add or drop rows between the two). This is what the operator sees most — lead with it, before the Closing readout.
+**Chat-visible table, in addition to the Hunk notes.** The Hunk notes above live inside the TUI; the operator's chat transcript should show the same attribution without opening Hunk. Right after applying the batch, the closing block's `## Feedback` table (`references/format.md`) carries one row per `pr_feedback[]` entry, same set as the Hunk notes (don't add or drop rows between the two).
 
-**Skip this when another skill sub-invoked report** (it owns its own closing block and will print this same table itself, per `format.md` Variant B item 2 — printing it here too would duplicate it). Print it yourself only on a manual `/report` invocation (the same condition that gates the Closing readout below).
+**Skip this when another skill sub-invoked report** (it owns its own closing block and prints the same `## Feedback` table, so printing it here too would duplicate it). Print it yourself only on a manual `/report` invocation (the same condition that gates the closing block below).
 
 ### Fast path: pre-supplied comments
 
@@ -154,7 +165,11 @@ Fire ALL of these in a single message:
   ```bash
   BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
   TICKET=$(echo "$BRANCH" | grep -oE '^(cxh|CXH)-[0-9]+' | tr '[:lower:]' '[:upper:]')
-  DISPATCH="$HOME/work/.auto-new-day/dispatch/${TICKET}.json"
+  # payloads live per date: the current run's date dir first, else the newest dated one
+  DISPATCH="${AUTO_NEW_DAY_DATE_DIR:+$AUTO_NEW_DAY_DATE_DIR/dispatch/${TICKET}.json}"
+  SD="${AUTO_NEW_DAY_STATE_DIR:-$(jq -r '.state_dir // empty' ~/.config/auto-new-day/profile.json 2>/dev/null)}"
+  SD="${SD/#\~/$HOME}"
+  [ -f "$DISPATCH" ] || DISPATCH=$(ls -t "${SD:-$HOME/.local/state/auto-new-day}"/dates/*/dispatch/"${TICKET}".json 2>/dev/null | head -1)
   test -f "$DISPATCH" && echo "DISPATCH=$DISPATCH" || echo "DISPATCH=NONE"
   git log -1 --format='%ar | %s' HEAD 2>/dev/null
   ```
@@ -315,16 +330,11 @@ Then apply the orientation note using the same `comment apply --stdin && navigat
 
 Tell the user that no targeted notes were warranted and a top-of-diff `Feature Explanation:` note was left as the orientation.
 
-## Closing readout — REQUIRED on manual `/report` runs
+## Closing block, REQUIRED on manual `/report` runs
 
-When the user invoked `/report` themselves (they typed it, or asked to "open hunk" / "review with hunk"), end your reply with a short readout, ALWAYS, in every path (analysis, PR-feedback, nothing-to-comment). Not needed when another skill sub-invoked report programmatically (fast path / pre-supplied comments) — those callers own their own output. On a manual PR-feedback run, the readout comes AFTER the Addressed-feedback table (above) — the table is what the operator scans first.
+When the user invoked `/report` themselves (they typed it, or asked to "open hunk" / "review with hunk"), end with the own-work closing block from `references/format.md` (layout: `references/format-example.md`, which `/report format` opens), in every path (analysis, PR-feedback, nothing-to-comment). Not needed when another skill sub-invoked report programmatically; that caller prints its own block.
 
-The readout is two labeled lines at minimum, after the notes summary:
-
-- **Recommended action:** the single next step, in plain words (e.g. `push + open non-draft MR (closes: TICKET)`, `fix the anchor on file:line first`, `nothing — merge as-is`).
-- **Ready to push:** an honest yes/no assessment with the reason. Say **yes** ONLY if the change was verified end-to-end (ran it and observed the new behavior) per the git rules. Otherwise say **no** and name what's unverified and how to verify it (e.g. `no — Helm values pin can't render locally; CV deploy showing the new tag healthy is the proof`). Never claim "ready to push" on static checks alone.
-
-Optional third line when it helps: **Blocker:** the one thing standing between "no" and "yes" on ready-to-push. Keep the whole readout to 2-4 lines; it's a stand-up update, not a report.
+Report-specific values: `## Changes` lists the notes you left in Hunk (`<file>:<line>` and the gist). Call it ready to push in `## Your move` only when the change was verified end to end (ran it and saw the new behavior), never on static checks alone; otherwise item 1 says what's unverified and how to verify it.
 
 ## Written report on disk — REQUIRED in every path
 

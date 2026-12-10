@@ -7,7 +7,8 @@ Shared resume / completion-manifest contract used by every skill that auto-new-d
 Every skill that honors this contract accepts:
 
 - `--date <date>` — `today`/`yesterday`/`"june 16"`/`2026-06-16` etc. Defaults to today. Selects which day's archive to read at start / write at end. Resolved via `${AUTO_NEW_DAY_SCRIPTS_DIR}/resolve-date.sh`.
-- `--force` — bypass the start-of-run manifest check (always redo the work). The end-of-run write still fires; the prior manifest is overwritten.
+- `--force` — bypass the start-of-run manifest check (always redo the work). The end-of-run write still fires; the prior manifest is overwritten. A sweep run with `--force` exports `AUTO_NEW_DAY_FORCE=1` into the window, which counts the same.
+- `--recheck` (skills that have it) — also bypasses the start check, in the same Step 0: new feedback arrived since the manifest was written.
 
 ## Manifest key (which artifact identifies this dispatch)
 
@@ -25,6 +26,9 @@ The same key derivation logic runs at start (for the check) and end (for the wri
 
 ```bash
 SCRIPTS="${AUTO_NEW_DAY_SCRIPTS_DIR}"
+STARTED_AT=$(date -Iseconds)   # recorded in the manifest; the next --recheck uses it as its cutoff
+# FORCE=1 / RECHECK=1 / DATE come from this skill's own args; the sweep's --force arrives as AUTO_NEW_DAY_FORCE.
+[ "${AUTO_NEW_DAY_FORCE:-}" = "1" ] && FORCE=1
 
 # 1. Pick the key.
 KEY_FLAG=""; KEY_VAL=""
@@ -36,8 +40,8 @@ elif top=$(git rev-parse --show-toplevel 2>/dev/null); then
   KEY_FLAG=--repo;   KEY_VAL=$(basename "$top")
 fi
 
-# 2. If --force or no key resolved, proceed with the real work.
-if [ "$FORCE" = "1" ] || [ -z "$KEY_FLAG" ]; then
+# 2. If --force, --recheck, or no key resolved, proceed with the real work.
+if [ "${FORCE:-}" = "1" ] || [ "${RECHECK:-}" = "1" ] || [ -z "$KEY_FLAG" ]; then
   : # fall through; no resume
 else
   # 3. Check for an existing manifest (today by default; --date overrides).
@@ -65,6 +69,7 @@ SCRIPTS="${AUTO_NEW_DAY_SCRIPTS_DIR}"
 if [ -n "$KEY_FLAG" ]; then
   "$SCRIPTS/dispatch-done.sh" write $KEY_FLAG "$KEY_VAL" ${DATE:+--date "$DATE"} \
     --verdict "<yes|no, mirroring the operator-facing summary>" \
+    --started-at "$STARTED_AT" \
     --reason  "<one short line>" \
     --diff-range "<git range that was passed to /report>" \
     --pr-feedback "<pr_feedback path passed to /report, if any>" \
@@ -88,7 +93,7 @@ The wrapped skill detects suppression and skips its own write — same flag (`--
 
 - The skill was invoked outside any dispatch flow AND the cwd isn't a git repo (no key resolves).
 - `jq` isn't on `$PATH` (the script's own precondition).
-- The operator passed `--force` (start check skipped, but write still fires).
+- The operator passed `--force` or `--recheck`, or `AUTO_NEW_DAY_FORCE=1` is set (start check skipped, but write still fires).
 - `--skip-hunk` is set (wrapper-driven path; the wrapper owns the close).
 
 ## Where to put the args parsing

@@ -1,6 +1,6 @@
 # Try yourself first
 
-## CRITICAL: Never punt to the user as the first move
+## Never punt to the user as the first move
 
 Before saying "you'll need to X" or any equivalent, ask: **am I able to X?** If yes, do it. Applies to anything I might hand off: a missing credential, a fact, an OTP, a login, a build, a test, a config, a UI. If the action is reachable from my tools, run it.
 
@@ -24,5 +24,5 @@ Ask immediately when:
 
 - The action is irreversible and the wrong target would cause damage (deleting data, disabling a real account, force-pushing, sending a real message).
 - The choice has product, policy, or preference stakes the user owns (which approach, which tier, which name).
-- The retrieval requires the user's physical presence (hardware key tap, phone-based MFA).
+- The retrieval requires the user's physical presence (hardware key tap, phone-based MFA) and no stored second factor exists. GitHub is not one of these: its TOTP is in `pass otp github/aldevv/otp`.
 - The user already said in this session "I'll handle that part."

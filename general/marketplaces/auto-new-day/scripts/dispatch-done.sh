@@ -30,6 +30,7 @@
 #                                  --diff-range <git-range>     (default: main..HEAD)
 #                                  --pr-feedback <path>         (for /report re-open)
 #                                  --commits "<sha sha sha>"    (space-separated)
+#                                  --started-at <iso-8601>      (run start; a later recheck's cutoff)
 #                                  --artifact <kind>=<path>     (repeatable; kind is
 #                                                                free-form: sibling skill names,
 #                                                                etc.)
@@ -62,6 +63,7 @@ REASON=""
 DIFF_RANGE="main..HEAD"
 PR_FEEDBACK=""
 COMMITS=""
+STARTED_AT=""
 declare -a ARTIFACT_KV=()
 
 while [ $# -gt 0 ]; do
@@ -75,6 +77,7 @@ while [ $# -gt 0 ]; do
     --diff-range)  DIFF_RANGE="${2:-}"; shift 2 ;;
     --pr-feedback) PR_FEEDBACK="${2:-}"; shift 2 ;;
     --commits)     COMMITS="${2:-}"; shift 2 ;;
+    --started-at)  STARTED_AT="${2:-}"; shift 2 ;;
     --artifact)    ARTIFACT_KV+=( "${2:-}" ); shift 2 ;;
     -h|--help)     sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *)             echo "dispatch-done.sh: unknown arg: $1" >&2; exit 2 ;;
@@ -82,7 +85,7 @@ while [ $# -gt 0 ]; do
 done
 
 # Resolve the date dir: --date wins; else $AUTO_NEW_DAY_DATE_DIR; else today.
-SCRIPTS_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPTS_DIR="$(CDPATH= cd "$(dirname "$0")" && pwd)"
 STATE_DIR="${AUTO_NEW_DAY_STATE_DIR:-$HOME/.local/state/auto-new-day}"
 if [ -n "$DATE_PHRASE" ]; then
   if RESOLVED=$("$SCRIPTS_DIR/resolve-date.sh" $DATE_PHRASE 2>/dev/null); then
@@ -153,6 +156,7 @@ case "$SUB" in
       --arg reason    "$REASON" \
       --arg diffRange "$DIFF_RANGE" \
       --arg prFb      "$PR_FEEDBACK" \
+      --arg startedAt "$STARTED_AT" \
       --argjson art      "$ART_JSON" \
       --argjson commits  "$COMMITS_JSON" \
       '{
@@ -165,7 +169,7 @@ case "$SUB" in
          artifacts:   $art,
          hunkArgs: ({ diffRange: $diffRange }
                      + (if ($prFb | length) > 0 then {prFeedbackPath: $prFb} else {} end))
-       }' > "$MANIFEST_PATH.partial" \
+       } + (if ($startedAt | length) > 0 then {startedAt: $startedAt} else {} end)' > "$MANIFEST_PATH.partial" \
       && mv "$MANIFEST_PATH.partial" "$MANIFEST_PATH"
     ;;
   *)

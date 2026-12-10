@@ -1,0 +1,1 @@
+{"gates": [{"action": "admin", "policy": "deny", "bash": ["gh label create"]}]}

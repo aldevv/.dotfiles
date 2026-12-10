@@ -1,11 +1,20 @@
 ---
 name: claude-md-save
-description: "Save a rule, preference, or directive into the right CLAUDE.md / CLAUDE.local.md / .claude/lazy/*.md file. Triggers on 'save in my claude', 'save this in claude', 'add this to my claude', 'save this rule', 'remember this in my CLAUDE.md', 'save this so we don't repeat this mistake', or any phrasing expressing intent to persist a rule. CRITICAL: fires even when the save phrase is BUNDLED with other actions (e.g. 'fix X, and save this in my claude'). Presence ANYWHERE in the message activates the skill. Never inline-edit a CLAUDE file directly. Do NOT trigger for reading/auditing CLAUDE files (use `claude-md-simplify` for restructuring, `claude-md-management:revise-claude-md` for rewrites), or for the global `~/.claude/CLAUDE.md` unless the user says 'global claude'. 'save in my claude' means CLAUDE files only, NEVER auto-memory (disabled)."
+description: "Save a rule, preference, or directive into the right CLAUDE.md / CLAUDE.local.md / .claude/lazy/*.md file, or route it to a hook, permission rule, skill, or path rule when that fits better. Triggers on 'save in my claude', 'save this in claude', 'add this to my claude', 'save this rule', 'remember this in my CLAUDE.md', 'save this so we don't repeat this mistake', or any phrasing expressing intent to persist a rule. CRITICAL: fires even when the save phrase is BUNDLED with other actions (e.g. 'fix X, and save this in my claude'). Presence ANYWHERE in the message activates the skill. Never inline-edit a CLAUDE file directly. Do NOT trigger for reading/auditing CLAUDE files (use `claude-md-simplify` for restructuring, `claude-md-management:revise-claude-md` for rewrites), or for the global `~/.claude/CLAUDE.md` unless the user says 'global claude'. 'save in my claude' means CLAUDE files only, NEVER auto-memory (disabled)."
 ---
 
 Save a user-stated rule or preference into the correct CLAUDE file for the current project, choosing the most specific and appropriate target file automatically.
 
 ## Decision order (where to save)
+
+**First, pick the kind of home.** Read `references/where-memory-goes.md` (in this skill's folder) and decide whether the content belongs somewhere other than a CLAUDE or lazy file:
+
+- **Hook or `permissions.ask`/`deny` rule**: a must-hold the model must never be trusted to remember (no push, no posting, no secrets). Don't write it here; tell the user and hand off to `update-config` (permissions) or the hook docs. A one-line pointer in CLAUDE.md is optional.
+- **Skill**: a procedure or recipe for one kind of task. Propose a new skill or an edit to the existing one instead of a lazy file.
+- **Path rule** (`.claude/rules/*.md` with `paths:`): a constraint that must hold on every edit of matching files. Add to the existing rule on that glob rather than a second rule.
+- **Nowhere**: derivable from the code or a one-off. Say so and save nothing.
+
+Only when the content is a note, gotcha, or always-on directive does the CLAUDE-file order below apply.
 
 1. **Existing `.claude/lazy/<topic>.md`** — if the entry's topic matches the `**Load this when:**` / `**Read when:**` trigger of an existing lazy file. Most specific target: the rule only loads when relevant.
 2. **New `.claude/lazy/<topic>.md`** — if the user explicitly asks for a new file, OR if the skill judges a new file is warranted (see "When to create a new lazy file" below). When created, the file must also be registered in the parent CLAUDE file's lazy-load index.
@@ -93,6 +102,7 @@ Create a new `.claude/lazy/<topic>.md` only when **all** of the following hold:
 
 - A concrete, specific trigger can be named (not "when coding" — something like "editing any `.go` file" or "running `docker` commands").
 - The topic is clearly distinct from every existing lazy file (no partial-match alternative).
+- The content is reference or gotchas, not a procedure (make a skill) or a must-hold (make a hook or ask rule). Never a stub or symlink that only points elsewhere.
 - Either the user explicitly asks for a new file, **or** the content is substantial enough (multiple related rules, a reference table, a multi-step procedure) that inlining it would bloat the parent file.
 
 Default to the parent CLAUDE file when in doubt. One rule never justifies its own file. A universal rule (applies every turn) belongs inline, not lazy.
@@ -181,6 +191,8 @@ fi
 ## Step 3 — Match topic to a target file
 
 Using the topic tags from Step 1 and the lazy-file lists from Step 2:
+
+0. **Apply the kind-of-home check** from the top of the decision order. If the content routes to a hook, permission rule, skill, or nowhere, stop and report that route (Step 9) instead of writing a CLAUDE file. A path rule target counts as a target file: list the existing `.claude/rules/*.md` in scope, append to the one whose `paths:` covers the files, and skip the lazy-index steps.
 
 1. **If scope is ambiguous**, apply the disambiguation signals from Step 1. If leaning global, scan Command D results first — a matching global lazy file wins over any project target.
 
@@ -328,6 +340,7 @@ Skip if the file already existed, is already gitignored, or there is no git repo
 ## Step 9 — Report
 
 One short paragraph:
+- If the kind-of-home check routed it elsewhere (hook, permission rule, skill, nowhere): the route, why, and the next step for the user. Nothing was written.
 - Target file chosen and why (existing lazy match / new lazy file / local file / CLAUDE.md / created new).
 - Section used or created.
 - If a new lazy file was created: the trigger line chosen and the index entry added to the parent CLAUDE file.
@@ -339,7 +352,9 @@ Nothing else.
 
 ## Guardrails
 
-- **Never write to memory files.** "Save in my claude" targets CLAUDE files only (CLAUDE.md, CLAUDE.local.md, .claude/lazy/*.md). Never write to auto-memory files (memory/ directories, .claude/projects/*/memory/, or any file that serves the auto-memory system). The user has auto-memory disabled.
+- **Never write to memory files.** "Save in my claude" targets CLAUDE files only (CLAUDE.md, CLAUDE.local.md, .claude/lazy/*.md, and an existing path rule when the kind-of-home check picks one). Never write to auto-memory files (memory/ directories, .claude/projects/*/memory/, or any file that serves the auto-memory system). The user has auto-memory disabled.
+- **Never save credentials or keys.** No API keys, tokens, passwords, or OTP seeds in any CLAUDE or lazy file; save a pointer (password-manager item, env var name) instead. If the user's text contains one, strip it and say so.
+- **Never save a session log.** Distill the gotcha or rule; a diary of what happened this session does not go in a CLAUDE file.
 - **Never overwrite content** — only append to or insert into sections. Never truncate a file.
 - **New lazy files are opt-in, not default.** Default to the parent CLAUDE file unless the "When to create a new lazy file" bar is met. A single rule never justifies its own file.
 - **Never commit, stage, or push.** File edits only.
@@ -347,4 +362,4 @@ Nothing else.
 - **Work-scoped content goes to `$WORK`, nowhere else.** Never save a work rule (see "Work claude scope") into the project repo you happen to be in, into global, or into a machine-local notes file. Helper scripts a work rule references live in `$WORK/.claude/scripts/`, not `~/.claude/scripts/`.
 - If two lazy files partially match the topic, prefer the more specific trigger. If still tied, prefer the parent CLAUDE file over creating a third.
 - If the user includes a CRITICAL label ("this is critical", "make it a critical rule"), prefix the entry with `**CRITICAL:**` in the file.
-- If a new lazy file is created, the index registration in Step 5b is mandatory — a lazy file with no pointer from the parent is invisible to agents loading context.
+- If a new lazy file is created, the index registration in Step 6b is mandatory: a lazy file with no pointer from the parent is invisible to agents loading context.

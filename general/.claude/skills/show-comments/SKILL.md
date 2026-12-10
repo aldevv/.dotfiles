@@ -116,8 +116,8 @@ Table B (reviews + conversation):
    - `✅ done` — the flagged problem is gone, or the suggested change is present, in current HEAD.
    - `⚠️ still` — the concern still applies even though the line moved (a real surviving issue — treat like a live `current` finding, not a safe outdated one).
    - `? unsure` — a static read can't tell (needs runtime, or the comment is ambiguous).
-   For more than ~2 outdated threads, run these as **parallel subagents** (one per thread, or batched one per file), each handed the thread body + the current file, so the main context stays lean and the checks mirror the review-verification pattern. Every verdict carries a one-line why, an evidence level, and `✓N` per `~/.claude/rules/review.md` (section "Evidence level and verification count"); tell each subagent to read that section and report the level it reached. Never assume `✅ done` from the outdated flag alone — the flag is the reason to check, not the answer.
-3. **Never auto-resolve.** The verdict feeds the `Outdated` cell only. Resolving/dismissing a thread is a write and is out of scope here; if the operator wants it, hand off (the resolve recipe in `~/work/.claude/lazy/gh.md`).
+   For more than ~2 outdated threads, run these as **parallel subagents** (one per thread, or batched one per file), each handed the thread body + the current file, so the main context stays lean and the checks mirror the review-verification pattern. Every verdict carries a one-line why, an evidence level, and a `checked:` pointer per `~/.claude/lazy/review.md` (section "Evidence level and what was checked"); tell each subagent to read that section and report the level it reached. Never assume `✅ done` from the outdated flag alone — the flag is the reason to check, not the answer.
+3. **Never auto-resolve.** The verdict feeds the `Outdated` cell only. Resolving/dismissing a thread is a write and is out of scope here; if the operator wants it, hand off (the resolve recipe in `the work `work-gh` skill (`~/work/.claude/skills/work-gh/SKILL.md`)`).
 
 Scope: validate `🕓 outdated` threads by default (the usual ask is "are these done?"). `current` threads still anchor to live code and are the set that most needs review; validate them too only if the operator asks.
 
@@ -166,5 +166,5 @@ Table (Action, then How, then Why, then Author — the operator reads left-to-ri
 If the gate is already clear (`reviewDecision` `APPROVED` or empty, mergeable true, checks green, no gating thread), emit a single row: `Nothing blocking — ready to merge.` Never pad the table to look busy; an empty gate is the best outcome and should read as one line.
 
 ## Guardrails
-- **Read-only. Never** `gh pr comment` / `gh pr review` / `gh api ... -X POST|PUT` / `glab mr note` / resolve / dismiss. If the operator wants to act, hand off: `add-comment` (reply), or the manual resolve/dismiss recipes in `~/work/.claude/lazy/gh.md`.
+- **Read-only. Never** `gh pr comment` / `gh pr review` / `gh api ... -X POST|PUT` / `glab mr note` / resolve / dismiss. If the operator wants to act, hand off: `add-comment` (reply), or the manual resolve/dismiss recipes in `the work `work-gh` skill (`~/work/.claude/skills/work-gh/SKILL.md`)`.
 - Truncate bodies; never paste a multi-paragraph bot review verbatim into the table.

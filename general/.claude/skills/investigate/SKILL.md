@@ -247,8 +247,8 @@ Each agent prompt must include:
 Return:
 - ANSWER: one-paragraph direct answer (or "not found" if nothing useful was found)
 - EVIDENCE: Definitive | Likely | Unconfirmed | Contradicted, PLUS the evidence level reached per
-  claim (`cited` / `traced` / `inferred` / `unverified`, per `~/.claude/rules/review.md` section
-  "Evidence level and verification count"). If the answer has multiple sub-claims, label each.
+  claim (`cited` / `traced` / `inferred` / `unverified`, per `~/.claude/lazy/review.md` section
+  "Evidence level and what was checked"). If the answer has multiple sub-claims, label each.
 - SOURCES: bulleted list of URLs with a one-line description of what each confirms
 - CONTRADICTIONS: any conflicting claims found (empty if none)
 ```
@@ -291,7 +291,7 @@ After the verdict line, add the rest of the report:
 3. **Caveats** (only if present) — things that might invalidate the answer in specific
    contexts (version, region, plan tier, etc.).
 
-**Label rules** (evidence levels are defined in `~/.claude/rules/review.md`, section "Evidence level and verification count"):
+**Label rules** (evidence levels are defined in `~/.claude/lazy/review.md`, section "Evidence level and what was checked"):
 
 | Label | When to use |
 |---|---|

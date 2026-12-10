@@ -1,0 +1,4 @@
+{"date":"2026-01-15","item":"ABC-1","key":"ABC-1","bucket":"inreview","model":null,"outcome":"done","verdict":"yes","minutes":30,"turns":null,"cost_usd":null,"commits":2}
+{"date":"2026-01-15","item":"ABC-2","key":"ABC-2","bucket":"inprogress","model":"sonnet","outcome":"blocked","verdict":null,"minutes":60,"turns":null,"cost_usd":null,"commits":0}
+{"date":"2026-01-15","item":"review-repo-b-8","key":"https://github.com/acme/repo-b/pull/8","bucket":"inreview-others","model":null,"outcome":"failed","verdict":null,"minutes":195,"turns":null,"cost_usd":null,"commits":0}
+{"date":"2026-01-15","item":"review-repo-c-9","key":"https://github.com/acme/repo-c/pull/9","bucket":"inreview-others","model":null,"outcome":"failed","verdict":null,"minutes":120,"turns":null,"cost_usd":null,"commits":0}

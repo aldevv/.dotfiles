@@ -1,6 +1,6 @@
 ---
 name: pr-code-review
-description: Multi-angle review of one OR more GitHub PRs. The coordinator adaptively picks an agent count between 1 and 12 plus an effort tier (low / medium / high) per PR based on the PR's scope, importance, and complexity — a one-file typo gets 1 agent at low effort; a security-sensitive multi-file refactor gets 10-12 at high effort. The user can still override with `count=<N>` or a leading integer. Loads applicable CLAUDE.md / CLAUDE.local.md / lazy rules from cwd, walking up to home, before fanning out, and passes the loaded rules to every subagent. After the review agents return, spawns a second parallel verification pass that has DIFFERENT subagents fact-check every factual claim. BLOCKER and MAJOR findings MUST be verified by public-doc fetch, local reproduction on the checked-out PR branch, or runtime-path trace through code; the "very obvious from the diff" escape hatch requires the verifier to state explicitly that no extra verification was needed. Each consolidated finding ships with an evidence level, a `✓N` marker, and the verification mode used (per `~/.claude/rules/review.md`). Opens Hunk with ALL findings attached first, then asks the operator a yes/no whether to reduce to the most important + best-evidenced findings (the skill picks an integer between 1 and 5 based on evidence and importance), then walks each surviving finding with the user for Yes-post / Edit / Skip. Trigger on "/auto-new-day:pr-code-review <pr-or-list>", "code review this PR with N subagents", "review these PRs with subagents", "do a multi-angle review of PR #N", or any explicit request to deeply review one or more PRs. Use `pr-code-review` for explicit PRs with operator-in-the-loop comment posting. Sibling skills (project-scoped batch drivers in a domain pack) call this skill under the hood.
+description: Multi-angle review of one OR more GitHub PRs. The coordinator adaptively picks an agent count between 1 and 12 plus an effort tier (low / medium / high) per PR based on the PR's scope, importance, and complexity — a one-file typo gets 1 agent at low effort; a security-sensitive multi-file refactor gets 10-12 at high effort. The user can still override with `count=<N>` or a leading integer. Loads applicable CLAUDE.md / CLAUDE.local.md / lazy rules from cwd, walking up to home, before fanning out, and passes the loaded rules to every subagent. After the review agents return, spawns a second parallel verification pass that has DIFFERENT subagents fact-check every factual claim. BLOCKER and MAJOR findings MUST be verified by public-doc fetch, local reproduction on the checked-out PR branch, or runtime-path trace through code; the "very obvious from the diff" escape hatch requires the verifier to state explicitly that no extra verification was needed. Each consolidated finding ships with an evidence level, a `checked:` pointer, and the verification mode used (per `~/.claude/lazy/review.md`). Opens Hunk with ALL findings attached first, then asks the operator a yes/no whether to reduce to the most important + best-evidenced findings (the skill picks an integer between 1 and 5 based on evidence and importance), then walks each surviving finding with the user for Yes-post / Edit / Skip. Trigger on "/auto-new-day:pr-code-review <pr-or-list>", "code review this PR with N subagents", "review these PRs with subagents", "do a multi-angle review of PR #N", or any explicit request to deeply review one or more PRs. Use `pr-code-review` for explicit PRs with operator-in-the-loop comment posting. Sibling skills (project-scoped batch drivers in a domain pack) call this skill under the hood.
 argument-hint: <pr-or-list> [count=<N>] [--no-subagents] (e.g. https://github.com/owner/repo/pull/80, "owner/repo#80 owner/other-repo#42 count=9", or "9 <url1> <url2>"). `--no-subagents` (or `NO_SUBAGENTS=1` in env) runs one isolated reviewer agent and one isolated validator agent per pass instead of the full fan-out: cheaper, still a fresh context each.
 ---
 
@@ -28,10 +28,10 @@ Follow `../../references/review-isolation.md` (resolve it from this skill's base
 
 - **Reviewers** (Step 3) are always fresh `Agent(...)` spawns whose prompt carries only the diff, the changed-file list, the PR title/body, the loaded rules, the lens briefs, and the severe-findings few-shot block. Never the coordinator's own notes about the PR.
 - **Validators** (Step 4) are always fresh `Agent(...)` spawns, distinct from every reviewer and from each other, given only the claim, its `file:line`, the diff path and the check to run. No reviewer reasoning, no other verdicts, no few-shot block.
-- **`--no-subagents` / `NO_SUBAGENTS=1` reduces the count, not the isolation:** Step 3 becomes ONE isolated reviewer agent that runs every chosen lens in order, and Step 4 becomes `VALIDATION_PASSES` (default 3, `passes=<N>` clamps to 2..5) separate validator agents, each checking the whole finding list blind to the other passes. `auto-new-day` sets it by default; its `--fast` flag suppresses it. Inline same-session checks never count toward `✓N`.
+- **`--no-subagents` / `NO_SUBAGENTS=1` reduces the count, not the isolation:** Step 3 becomes ONE isolated reviewer agent that runs every chosen lens in order, and Step 4 becomes `VALIDATION_PASSES` (default 3, `passes=<N>` clamps to 2..5) separate validator agents, each checking the whole finding list blind to the other passes. `auto-new-day` sets it by default; its `--fast` flag suppresses it. Inline same-session checks never count as verification.
 - If a pass flips a verdict, surface the disagreement in Step 5 and downgrade the evidence level, never average it. BLOCKER and MAJOR findings always get the full pass count; MINOR may cap at 2 passes with `--fast-minor`. Step 5a's approve verdict is picked after all passes, using the downgraded level for any finding the passes disagreed on.
-- If this skill is itself running inside a subagent (cannot spawn), do the work inline and mark everything `✓0 (not isolated)`.
-- **Severe-findings loop:** read the top 20 entries of the nearest `.claude/review-examples/severe.md` (section 5 of the reference) into every reviewer prompt, and at Step 5c record each BLOCKER/MAJOR that ended `✓2` or better.
+- If this skill is itself running inside a subagent (cannot spawn), do the work inline and mark everything `isolation: none` (not isolated).
+- **Severe-findings loop:** read the top 20 entries of the nearest `.claude/review-examples/severe.md` (section 5 of the reference) into every reviewer prompt, and at Step 5c record each BLOCKER/MAJOR that survived validation.
 
 ## CRITICAL: Approving a PR — no body unless explicitly asked
 
@@ -421,7 +421,7 @@ Each prompt MUST include this hard constraint verbatim:
 
 Each prompt MUST include this verification preamble verbatim:
 
-> **VERIFICATION RULE:** every claim you make about runtime behavior, framework / SDK behavior, vendor API, or rule violation will be re-checked by a different subagent. Do NOT assert behavior you have not directly traced in the code or read in the spec. State the evidence level you reached on each finding (`traced` / `cited` / `inferred` / `unverified`, per `~/.claude/rules/review.md` section "Evidence level and verification count"). An `inferred` or `unverified` claim is not a finding. It's a question; reword as "verify this against X" rather than asserting the bug.
+> **VERIFICATION RULE:** every claim you make about runtime behavior, framework / SDK behavior, vendor API, or rule violation will be re-checked by a different subagent. Do NOT assert behavior you have not directly traced in the code or read in the spec. State the evidence level you reached on each finding (`traced` / `cited` / `inferred` / `unverified`, per `~/.claude/lazy/review.md` section "Evidence level and what was checked"). An `inferred` or `unverified` claim is not a finding. It's a question; reword as "verify this against X" rather than asserting the bug.
 >
 > **In-code comments claiming a runtime lacks a capability** ("this runtime has no X", "X isn't available", "the interpreter doesn't expose Y") are snapshots, not facts. When such a comment justifies a design choice on the PR (e.g. "we use Math.random because goja has no Web Crypto"), feature-detect (`typeof X === "function"` probe or upstream API grep) before treating the comment as evidence. If the capability is actually present, that's a MAJOR finding — the design choice is defending against a constraint that no longer exists.
 
@@ -572,7 +572,7 @@ Don't use a single verifier for every finding. The coordinator picks the count p
 | Any finding that makes a CLAUDE.md-rule claim     | **+1 extra** (one verifier reads the rule file independently) |
 | Any finding citing vendor API behavior            | **+1 extra** (one verifier fetches the doc independently)     |
 
-The "+1 extra" stacks on top of the base count, so a BLOCKER that asserts framework retry behavior gets 3 base + 1 source-reader = 4 verifiers; a MAJOR that asserts an OpenAPI shape gets 2 base + 1 doc-fetcher = 3. Agreement among verifiers who only `traced` is weaker than one `reproduced` (`~/.claude/rules/review.md`).
+The "+1 extra" stacks on top of the base count, so a BLOCKER that asserts framework retry behavior gets 3 base + 1 source-reader = 4 verifiers; a MAJOR that asserts an OpenAPI shape gets 2 base + 1 doc-fetcher = 3. Agreement among verifiers who only `traced` is weaker than one `reproduced` (`~/.claude/lazy/review.md`).
 
 Fire all verifiers across all findings in ONE message. A PR with 5 findings (1 BLOCKER, 2 MAJOR, 2 MINOR) plus one CLAUDE-rule claim and one vendor-API claim → 3 + 2+2 + 1+1 + 1 + 1 = 11 verifiers in parallel.
 
@@ -580,18 +580,19 @@ Fire all verifiers across all findings in ONE message. A PR with 5 findings (1 B
 
 When multiple verifiers cover one finding, aggregate by majority:
 
-- **All verifiers VERIFIED** → final evidence = the strongest level any verifier reached, marker = `✓<N>` (N = total verifiers, ALL agreeing) plus the per-level breakdown.
-- **Majority VERIFIED, minority NUANCED** → final evidence = the strongest level among VERIFIED verifiers, marker = `✓<K>/<N>` (K = VERIFIED count, N = total verifiers); body must mention the nuance from the dissenting verifier.
-- **Split (no VERIFIED majority, the rest FALSE or NUANCED)** → keep ONLY if at least one VERIFIED verifier reached `reproduced` or `cited` (a run or a spec quote outranks traced dissent); final evidence = that level, marker = `✓<K>/<N>`, and the body names the dissent. Otherwise DROP the finding. Either way, log the disagreement in `/tmp/pr-<N>-verification.md` so the operator can review.
+- **All verifiers VERIFIED** → final evidence = the strongest level any verifier reached, plus a `checked:` pointer taken from that verifier's line.
+- **Majority VERIFIED, minority NUANCED** → final evidence = the strongest level among VERIFIED verifiers, with its `checked:` pointer; body must mention the nuance from the dissenting verifier.
+- **Split (no VERIFIED majority, the rest FALSE or NUANCED)** → keep ONLY if at least one VERIFIED verifier reached `reproduced` or `cited` (a run or a spec quote outranks traced dissent); final evidence = that level, with its `checked:` pointer, and the body names the dissent. Otherwise DROP the finding. Either way, log the disagreement in `/tmp/pr-<N>-verification.md` so the operator can review.
 - **Majority FALSE** → DROP the finding.
 - **All FALSE** → DROP the finding without ambiguity.
 
-For a single-verifier finding (MINOR), VERIFIED keeps it (marker = `✓1`), FALSE drops it, NUANCED at `traced` or stronger keeps it (marker = `✓1` with nuance in body), NUANCED at `inferred` or weaker drops.
+For a single-verifier finding (MINOR), VERIFIED keeps it, FALSE drops it, NUANCED at `traced` or stronger keeps it (with nuance in body), NUANCED at `inferred` or weaker drops.
 
-**Marker shape recap:** the operator should be able to glance at the marker and know how many independent subagents looked at the claim and how many agreed.
-- `✓1` — one verifier, agreed.
-- `✓3` — three verifiers, all three agreed.
-- `✓2/3` — three verifiers, two agreed (one NUANCED dissent retained in body).
+**Pointer shape recap:** the operator should be able to glance at the finding and see what was actually run or read.
+- `checked: evidence/03-repro.log` — a saved run (`~/.claude/skills/report/scripts/evidence.sh <TICKET> <name> -- <command>`).
+- `checked: <doc link>` — a cited doc.
+- `checked: handler.go:40 → client.go:112` — traced hops.
+- A NUANCED dissent stays in the body.
 
 ### Verification mode requirements (BLOCKER / MAJOR)
 
@@ -645,13 +646,13 @@ Each verifier prompt:
 > - **FALSE** + 1-2 sentences explaining why the claim does not hold (with citation) + `mode: <…>` + `evidence: <…>`
 > - **NUANCED** + evidence level reached + 1-2 sentences explaining the gap (e.g. "claim is true only when X; PR is in the X=false case") + `mode: <…>` + `evidence: <…>`
 >
-> Before verifying, read `~/.claude/rules/review.md` section "Evidence level and verification count". Report the evidence level you actually reached: reproduce runtime behavior (`mode: repro` = `reproduced`), cite API claims (`mode: docs` = `cited`), and say "not reproduced: <reason>" when you could only trace (`mode: trace` = `traced`).
+> Before verifying, read `~/.claude/lazy/review.md` section "Evidence level and what was checked". Report the evidence level you actually reached: reproduce runtime behavior (`mode: repro` = `reproduced`), cite API claims (`mode: docs` = `cited`), and say "not reproduced: <reason>" when you could only trace (`mode: trace` = `traced`).
 >
 > Word cap: 250 words.
 
-The verifier output sets the FINAL evidence level and the `✓N` marker:
-- **VERIFIED** → final evidence = the verifier's level, marker present.
-- **NUANCED** at `traced` or stronger → keep as a finding with the verifier's level, marker present but the body must include the nuance.
+The verifier output sets the FINAL evidence level and the `checked:` pointer:
+- **VERIFIED** → final evidence = the verifier's level, `checked:` pointer present.
+- **NUANCED** at `traced` or stronger → keep as a finding with the verifier's level, `checked:` pointer present but the body must include the nuance.
 - **NUANCED** at `inferred` or weaker → drop the finding entirely. It's a question, not a bug.
 - **FALSE** → drop the finding entirely. Do NOT surface it to the operator. Add a one-liner to the verification log so the operator can see what was filtered.
 
@@ -674,7 +675,7 @@ Now build the punch-list from surviving (VERIFIED + qualifying NUANCED) findings
 
 - `severity` (BLOCKER / MAJOR / MINOR)
 - `evidence` (final, from verifier)
-- `verified` (always `true` here, since FALSE / weak NUANCED were dropped. The ✓ goes on every surfaced finding by construction.)
+- `verified` (always `true` here, since FALSE / weak NUANCED were dropped. Every surfaced finding carries a `checked:` pointer by construction.)
 - `file`
 - `line` (post-image, must correspond to a `+` line in the diff)
 - `body` (the comment as it will be posted. See "Comment phrasing" below.)
@@ -723,7 +724,7 @@ Examples in `references/examples.md`.
 
 ## Step 5a. Approve verdict (rule-based)
 
-After the punch-list is final (deduped per Step 5), pick ONE tier per PR by walking these rules top-down; the first rule that matches wins. No score: self-scored percentages are uncalibrated (see `~/.claude/rules/review.md`). Severity and evidence levels come from that rule file.
+After the punch-list is final (deduped per Step 5), pick ONE tier per PR by walking these rules top-down; the first rule that matches wins. No score: self-scored percentages are uncalibrated (see `~/.claude/lazy/review.md`). Severity and evidence levels come from that rule file.
 
 | # | Rule (first match wins) | Tier |
 | - | ----------------------- | ---- |
@@ -779,10 +780,10 @@ REPORT_PATH="$REPORT_DIR/pr-$PR_NUM-$SLUG-full.md"
    - **Created** (from `.created_at`, formatted as `YYYY-MM-DD HH:MM UTC` — trim the `T`/`Z` for readability).
    - **State** (from `.state`) + `(draft)` suffix if `.draft` is true.
    - **Base / Head SHA** (base ref + full 40-char head SHA).
-   - **Agent count** + **verifier counts** (per severity tier).
+   - **Agent count** + **verifier counts** (per severity tier, run bookkeeping only, not printed on findings).
    - **Run timestamp** (this review's local ISO-8601).
 3. **PR description** section: a `## Description` heading followed by the PR body verbatim from `.body`. If `.body` is empty or null, write `_(no description provided)_`. Fence with `> ` block-quote prefix on every line so the description is visually distinct from this skill's own prose. This gives the reader the PR author's intent right next to the findings, so they don't have to switch to GitHub to read what the PR was for.
-4. The findings table from Step 6a (verbatim, same Sev / Evidence / ✓ / File:Line / Headline columns).
+4. The findings table from Step 6a (verbatim, same Sev / Evidence / File:Line / Headline columns).
 5. One subsection per finding with the FULL comment body, the diff excerpt, the verifier verdict(s), and the resolved evidence level. BLOCKERs first, MAJORs next, MINORs last.
 6. Link to the verification audit log at `/tmp/pr-<N>-verification.md` and instruction to copy it into the same persisted dir if the operator wants the FALSE-drop history retained.
 7. List of agents that ran (angles) and their individual report paths (`/tmp/pr-<N>.agent<K>.md`) so the operator can dig deeper.
@@ -799,7 +800,7 @@ Alongside the full archive at Step 5b, append a short summary to the per-PR log.
 
 This is the lightweight pointer that future re-reviews read at Step 1b. One entry per review run, one line per finding; full bodies live in the archive.
 
-**Record severe findings.** For every BLOCKER or MAJOR that ended `✓2` or better, add or bump an entry in the nearest `.claude/review-examples/severe.md` (walk up from `$REPO_DIR`, fall back to `~/.claude/review-examples/severe.md`) using the format and dedupe rule in `../../references/review-isolation.md` section 5, with `source: own-review`. Local bookkeeping only: it runs under AUTO sessions without asking and never posts.
+**Record severe findings.** For every BLOCKER or MAJOR that survived validation, add or bump an entry in the nearest `.claude/review-examples/severe.md` (walk up from `$REPO_DIR`, fall back to `~/.claude/review-examples/severe.md`) using the format and dedupe rule in `../../references/review-isolation.md` section 5, with `source: own-review`. Local bookkeeping only: it runs under AUTO sessions without asking and never posts.
 
 Call the helper script `scripts/pr-log-append.sh` (shipped with this skill) rather than inlining the markdown template here. The script handles header initialization on first call, severity counts, and append-only ordering so Step 1b's SHA grep keeps working.
 
@@ -852,9 +853,9 @@ Surfaced: <total> findings (<B> BLOCKER, <Mj> MAJOR, <Mn> MINOR)
 Archive: <path to Step 5b report>
 
 ### Surfaced (do not re-flag the same line unless code changed)
-- BLOCKER reproduced ✓3 src/foo.go:42 wrong type breaks downstream consumer
-- MAJOR traced ✓2 src/bar.go:18 items emitted twice across pages
-- MINOR traced ✓1 src/baz.go:91 repeated literal could be a const
+- BLOCKER reproduced src/foo.go:42 wrong type breaks downstream consumer
+- MAJOR traced src/bar.go:18 items emitted twice across pages
+- MINOR traced src/baz.go:91 repeated literal could be a const
 
 ### Filtered FALSE / weak-evidence (do not re-litigate)
 - correctness: un-coded error skips framework retry (framework retry.go:60 only retries codes A+B)
@@ -875,20 +876,20 @@ The operator decides what to post by scanning the full picture once: a table of 
 
 ### Step 6a. Print the findings table
 
-Print one Markdown table per PR to the user before opening Hunk. Columns:
+Print one Markdown table per PR to the user before opening Hunk. Skip it when `$AUTO_NEW_DAY_WINDOW` is set: the caller's closing block carries the findings, and a second table above it only repeats them. Columns:
 
-| # | Sev | Evidence | Verified | Mode(s) | File:Line | Headline |
+| # | Sev | Evidence | Checked | Mode(s) | File:Line | Headline |
 | - | --- | ---- | -------- | ------- | --------- | -------- |
-| 1 | BLOCKER | reproduced | ✓3 (1 reproduced, 2 traced) | docs + trace + repro | src/foo.go:42 | wrong type breaks downstream consumer |
-| 2 | MAJOR   | cited | ✓2      | docs + trace         | src/bar.go:18 | items emitted twice across pages |
-| 3 | MAJOR   | traced | ✓2/3    | trace                | src/qux.go:55 | role mapping mismatch (1 nuance) |
-| 4 | BLOCKER | traced | ✓3      | obvious              | src/baz.go:18 | nil deref on next line (no guard) |
-| 5 | MINOR   | traced | ✓1      | —                    | src/baz.go:91 | repeated literal could be a const |
+| 1 | BLOCKER | reproduced | evidence/01-repro.log | docs + trace + repro | src/foo.go:42 | wrong type breaks downstream consumer |
+| 2 | MAJOR   | cited | vendor docs link | docs + trace         | src/bar.go:18 | items emitted twice across pages |
+| 3 | MAJOR   | traced | qux.go:55 → map.go:12 | trace                | src/qux.go:55 | role mapping mismatch (1 nuance) |
+| 4 | BLOCKER | traced | baz.go:17 → baz.go:18 | obvious              | src/baz.go:18 | nil deref on next line (no guard) |
+| 5 | MINOR   | traced | baz.go:91 | —                    | src/baz.go:91 | repeated literal could be a const |
 
 Rules (canonical format spec lives in the shared hunk references — [`~/.claude/skills/report/references/format.md`](~/.claude/skills/report/references/format.md) for the finding marker + verdict/report block, and [`diff-note-format.md`](~/.claude/skills/report/references/diff-note-format.md) for the Hunk note shape; keep every surface consistent with them):
 - BLOCKERs first, MAJORs next, MINORs last. Within tier, sort by evidence strength desc.
-- The Verified column shows `✓<N>` when all N verifiers agreed, or `✓<K>/<N>` when K of N agreed (one or more NUANCED). Every surfaced row carries a marker by construction (FALSE / weak-evidence NUANCED rows were dropped at Step 4). The number tells the operator how much scrutiny the finding got, per `~/.claude/rules/review.md` (section "Evidence level and verification count").
-- A runtime-behavior finding below `reproduced` MUST say "not reproduced: <reason>" in its comment body (`~/.claude/rules/review.md`).
+- The Checked column holds the `checked:` pointer (evidence file, doc link, or `file:line → file:line` hops). Every surfaced row carries one by construction (FALSE / weak-evidence NUANCED rows were dropped at Step 4). It tells the operator what was actually run or read, per `~/.claude/lazy/review.md` (section "Evidence level and what was checked").
+- A runtime-behavior finding below `reproduced` MUST say "not reproduced: <reason>" in its comment body (`~/.claude/lazy/review.md`).
 - Headline is the one-line lede of the comment body (under ~70 chars). Not the full body.
 - `#` matches the order the ask loop will walk in Step 8.
 - If a PR has zero surviving findings, print one line per PR saying so and STILL proceed to Step 6b — existing reviewer threads (`[THREAD]` entries) may still need a Hunk pane. Only after Step 6b's filter shows zero `[NEW]` AND zero eligible `[THREAD]` entries does Step 6c's "nothing to attach" clause fire.
@@ -915,7 +916,7 @@ cat > /tmp/pr-<N>-comments.json <<'JSON'
 {
   "comments": [
     {"filePath": "src/foo.go", "newLine": 67,
-     "summary": "[NEW] BLOCKER (reproduced ✓3): <one-line headline>",
+     "summary": "[NEW] BLOCKER (reproduced): <one-line headline>",
      "rationale": "<the full comment body from Step 5>"},
     {"filePath": "src/foo.go", "newLine": 142,
      "summary": "[THREAD] <author-login>: <one-line excerpt of their comment>",
@@ -928,7 +929,7 @@ JSON
 
 Two categories, distinguished by the `summary` prefix:
 
-- **`[NEW] ...`** — one entry per consolidated finding (Step 5 output), in the same order as the table (BLOCKERs first, MAJORs next, MINORs last). NO filtering. Overlap-tagged findings still ship; their summary prefix carries the tag (e.g. `[NEW][DUP-EXTERNAL-HUMAN] MAJOR (traced ✓2): ...` or `[NEW][DUP-EXTERNAL-BOT] MINOR (traced ✓2): ...`).
+- **`[NEW] ...`** — one entry per consolidated finding (Step 5 output), in the same order as the table (BLOCKERs first, MAJORs next, MINORs last). NO filtering. Overlap-tagged findings still ship; their summary prefix carries the tag (e.g. `[NEW][DUP-EXTERNAL-HUMAN] MAJOR (traced): ...` or `[NEW][DUP-EXTERNAL-BOT] MINOR (traced): ...`).
 - **`[THREAD] ...`** — one entry per existing reviewer thread from `/tmp/pr-<N>.existing-comments.json` (inline review-thread comments) + `/tmp/pr-<N>.existing-issue-comments.json` (top-level / issue-style comments) + `/tmp/pr-<N>.existing-reviews.json` (review-summary bodies with non-empty body text). Skip:
   - Threads where the LATEST message is from the operator (`author.login == OPERATOR_LOGIN`) — they already engaged.
   - Bot-authored entries (`author.type == "Bot"`, `*[bot]` login suffix, `github-actions`, `dependabot`, `renovate`, `coderabbitai`, `sonarcloud`, `codecov`).
@@ -941,7 +942,7 @@ Rules for the JSON:
 - `newLine` MUST match the exact `file:line` from the consolidated finding or existing thread, and that line MUST be a `+` line in `/tmp/pr-<N>.diff`. If the finding describes a range, pick the most specific anchor inside the range.
 - Use `oldLine` instead only for findings about a deleted line.
 - NEVER use `hunkNumber` for diff-anchored findings; only use `hunkNumber: 0` for PR-wide threads (issue-style + review summaries that have no file anchor).
-- The `summary` field includes the `[NEW]` or `[THREAD]` prefix + evidence level + ✓ marker (NEW only) so the operator sees status in the Hunk TUI title.
+- The `summary` field includes the `[NEW]` or `[THREAD]` prefix + evidence level (NEW only) so the operator sees status in the Hunk TUI title.
 - Cap threads at 30 per PR. If more exist, attach the 30 most recent (by `created_at` desc) and surface the count in the post-table summary ("attached 30 of 47 existing threads — older ones available in the existing-*.json files").
 
 Hunk's fast path validates every anchor before applying. If you fed it a misaligned line, the apply aborts with a `MISSING ADD <file>:<line>` message; rebuild the JSON with the correct anchor and retry.
@@ -1059,11 +1060,11 @@ For each finding (BLOCKERs first, then MAJORs, then MINORs), use **AskUserQuesti
 - `Edit first` (user dictates the rewrite, then re-ask)
 - `Skip` (don't post; move on)
 
-**Show the full comment body inline in the question text**, fenced with `---` lines, in addition to the `preview` field. The preview box can be missed; the question text is the primary surface the user reads. Include the evidence level + ✓ marker in the header so the operator can use it as a sanity check on whether to trust the finding:
+**Show the full comment body inline in the question text**, fenced with `---` lines, in addition to the `preview` field. The preview box can be missed; the question text is the primary surface the user reads. Include the evidence level and `checked:` pointer in the header so the operator can use it as a sanity check on whether to trust the finding:
 
 ```
 question: "Post this on <file>:<line>?\n\n---\n<comment body>\n---"
-header:   "BLOCKER 1, reproduced ✓3"  /  "MAJOR 2, cited ✓2"  /  "MAJOR 3, traced ✓2/3"  /  "MINOR 4, traced ✓1"
+header:   "BLOCKER 1, reproduced"  /  "MAJOR 2, cited"  /  "MAJOR 3, traced"  /  "MINOR 4, traced"
 preview:  <same comment body, wrapped at ~60 cols>
 ```
 
@@ -1166,12 +1167,12 @@ threads: <R> replied, <S> skipped, <F> filtered (already-engaged / bot / empty)
 
 ## Step 9. Wrap
 
-After every PR's ask loop finishes, print ONE summary block:
+After every PR's ask loop finishes, print ONE summary block. Skip it when `$AUTO_NEW_DAY_WINDOW` is set (the caller's closing block is the only report; put these paths in its context file instead). The `→` part is the verdict word from `format.md` (`Approve` / `Comment` / `Request changes`), never a percentage:
 
 ```
 posted <K> comments across <M> PR(s):
-  PR #<N1>: <K1> posted, <S1> skipped, <F1> filtered  →  approve <P1>% <TIER1>
-  PR #<N2>: <K2> posted, <S2> skipped, <F2> filtered  →  approve <P2>% <TIER2>
+  PR #<N1>: <K1> posted, <S1> skipped, <F1> filtered  →  <verdict>
+  PR #<N2>: <K2> posted, <S2> skipped, <F2> filtered  →  <verdict>
 full reports:
   <REPO1>/.inreview/<DATE>/auto-new-day:pr-code-review/pr-<N1>-<slug1>-full.md
   <REPO2>/.inreview/<DATE>/auto-new-day:pr-code-review/pr-<N2>-<slug2>-full.md

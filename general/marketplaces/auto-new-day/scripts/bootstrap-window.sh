@@ -24,7 +24,8 @@
 #   - $GUARDS_DIR/hooks is wired as core.hooksPath (pre-push block) and
 #     remote.origin.pushurl is overridden to a sentinel non-URL, IF --repo-dir
 #     is supplied and points at an existing git repo.
-#   - .envrc is sourced if present.
+#   - .envrc is sourced if present. A direnv-blocked worktree .envrc is
+#     allowed only when it is byte-identical to the main checkout's allowed one.
 #   - The PR branch is fetched and checked out IF --pr-num and --pr-branch are
 #     both supplied.
 #   - The pane ends with `exec "$USER_SHELL" -l`, deriving the shell from
@@ -47,15 +48,24 @@
 #   --window <NAME>       Optional. Sets $AUTO_NEW_DAY_WINDOW for review-session
 #                         windows; manifest path is
 #                         $AUTO_NEW_DAY_DATE_DIR/dispatch/review-<NAME>.done.json.
+#   --bucket <name>       Optional. Exported as $AUTO_NEW_DAY_BUCKET; defaults to
+#                         the tmux session name minus "AUTO-".
+#   --item-prefix <path>  Optional. blocked.md / done.json stem to use instead of
+#                         the one derived from --ticket / --window (status windows).
 #   --final-cwd <path>    Required. Where to `cd` before `exec`-ing the shell.
 #                         For own-work in a checked-out PR: the repo dir.
 #                         For new-item dispatches: <working_root>.
 #                         For review session: <working_root> (so the review wrapper skill
 #                         is discoverable at the parent of .claude/skills/).
 #
-# Exits 1 with a clear error on bad args or git-work failures (so tmux-dispatch
-# surfaces "failed" in the create.md results).  Always ends with exec, never
-# returns to the caller.
+# Exits 1 with a clear error on bad args (so tmux-dispatch surfaces "failed"
+# in the create.md results).  Per-repo setup failures (missing repo, .envrc
+# blocked, fetch/checkout failed) write <ITEM>.blocked.md instead.  Always ends
+# with exec, never returns to the caller.
+#
+# Inside tmux it sets two pane options for tmux-dispatch.sh:
+#   @and_bootstrap    ready | blocked (blocked = do not launch claude)
+#   @and_item_prefix  <date-dir>/dispatch/<ITEM> (blocked.md / done.json stem)
 
 set -u
 
@@ -73,6 +83,8 @@ TICKET=""
 WINDOW=""
 FINAL_CWD=""
 FORCE=0
+BUCKET=""
+ITEM_PREFIX=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -85,6 +97,8 @@ while [ $# -gt 0 ]; do
     --window)      WINDOW="${2:-}"; shift 2 ;;
     --final-cwd)   FINAL_CWD="${2:-}"; shift 2 ;;
     --force)       FORCE=1; shift ;;
+    --bucket)      BUCKET="${2:-}"; shift 2 ;;
+    --item-prefix) ITEM_PREFIX="${2:-}"; shift 2 ;;
     -h|--help)     usage ;;
     *)             echo "bootstrap-window.sh: unknown arg: $1" >&2; usage ;;
   esac
@@ -102,7 +116,7 @@ fi
 # once per machine by `install-guards.sh` and refreshed idempotently at every
 # sweep-start (Step 1c) so updates to the shim/hook flow in.
 STATE_DIR="${AUTO_NEW_DAY_STATE_DIR:-$HOME/.local/state/auto-new-day}"
-export AUTO_NEW_DAY_SCRIPTS_DIR="${AUTO_NEW_DAY_SCRIPTS_DIR:-$(cd "$(dirname "$0")" && pwd)}"
+export AUTO_NEW_DAY_SCRIPTS_DIR="${AUTO_NEW_DAY_SCRIPTS_DIR:-$(CDPATH= cd "$(dirname "$0")" && pwd)}"
 case "$PROFILE" in
   own-work)
     GUARDS_DIR="$STATE_DIR/guards/own-work"
@@ -126,6 +140,13 @@ elif [ -n "$WINDOW" ]; then
   export AUTO_NEW_DAY_WINDOW="$WINDOW"
 fi
 
+# Dispatch sessions are named AUTO-<bucket>, so the pane's session gives the bucket when --bucket is absent.
+if [ -z "$BUCKET" ] && [ -n "${TMUX_PANE:-}" ]; then
+  session=$(tmux display-message -p -t "$TMUX_PANE" '#{session_name}' 2>/dev/null || true)
+  case "$session" in AUTO-*) BUCKET=${session#AUTO-} ;; esac
+fi
+[ -n "$BUCKET" ] && export AUTO_NEW_DAY_BUCKET="$BUCKET"
+
 # Forwards the sweep's --force into the dispatched child. dispatch-resume.md's
 # Step 0 reads this and bypasses the same-day fast-path so the child does real
 # work even when a prior manifest is on disk.
@@ -148,6 +169,11 @@ fi
 # Resolve a path for blocked.md so per-repo setup failures surface in the
 # operator's morning report instead of vanishing into a dead pane.
 blocked_path() {
+  if [ -n "$ITEM_PREFIX" ]; then
+    mkdir -p "$(dirname "$ITEM_PREFIX")" 2>/dev/null || true
+    echo "$ITEM_PREFIX.blocked.md"
+    return
+  fi
   local key=${TICKET:-${WINDOW:-}}
   [ -n "$key" ] || { echo ""; return; }
   mkdir -p "$DATE_DIR/dispatch" 2>/dev/null || true
@@ -176,6 +202,35 @@ write_blocked() {
   fi
   echo "bootstrap-window.sh: $reason" >&2
   printf '%s\n' "$detail" >&2
+  BLOCKED_REASON=${BLOCKED_REASON:-$reason}
+}
+
+# $1=pane option name, $2=value. Lets tmux-dispatch.sh see the outcome.
+publish() {
+  [ -n "${TMUX_PANE:-}" ] || return 0
+  tmux set-option -p -t "$TMUX_PANE" "$1" "$2" >/dev/null 2>&1 || true
+}
+
+# Returns the rc of loading the cwd's .envrc; error text goes to the global envrc_err.
+load_envrc() {
+  if command -v direnv >/dev/null 2>&1; then
+    envrc_err=$(direnv exec . true 2>&1 >/dev/null)
+  else
+    envrc_err=$(. ./.envrc 2>&1 >/dev/null)
+  fi
+}
+
+# direnv allows per path+content, so every new worktree starts blocked. Allow it
+# only when the content matches a main checkout .envrc that is already allowed.
+try_allow_like_main() {
+  local main_root
+  command -v direnv >/dev/null 2>&1 || return 1
+  main_root=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")
+  [ "$main_root" != "$(pwd -P)" ] || return 1
+  [ -f "$main_root/.envrc" ] || return 1
+  cmp -s .envrc "$main_root/.envrc" || return 1
+  (cd "$main_root" && direnv exec . true >/dev/null 2>&1) || return 1
+  direnv allow . >/dev/null 2>&1
 }
 
 # --- per-repo setup ---
@@ -186,12 +241,12 @@ if [ -n "$REPO_DIR" ]; then
     cd "$REPO_DIR"
     if [ -f .envrc ]; then
       # direnv stdlib builtins (source_env_if_exists, dotenv) only exist under direnv; plain `.` fails on them.
-      if command -v direnv >/dev/null 2>&1; then
-        envrc_err=$(direnv exec . true 2>&1 >/dev/null)
-      else
-        envrc_err=$(. ./.envrc 2>&1 >/dev/null)
-      fi
+      load_envrc
       envrc_rc=$?
+      if [ "$envrc_rc" -ne 0 ] && grep -q 'is blocked' <<<"$envrc_err" && try_allow_like_main; then
+        load_envrc
+        envrc_rc=$?
+      fi
       if [ "$envrc_rc" -ne 0 ]; then
         write_blocked ".envrc failed to source (rc=$envrc_rc)" "$envrc_err"
       fi
@@ -224,4 +279,14 @@ USER_SHELL=$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f7 || true)
 [ -n "$USER_SHELL" ] || USER_SHELL=/bin/bash
 
 cd "$FINAL_CWD"
+AUTO_NEW_DAY_ITEM_PREFIX=$(blocked_path | sed 's/\.blocked\.md$//')
+[ -n "$AUTO_NEW_DAY_ITEM_PREFIX" ] && export AUTO_NEW_DAY_ITEM_PREFIX
+publish @and_item_prefix "$AUTO_NEW_DAY_ITEM_PREFIX"
+# The pane stays open as a shell either way so the operator can fix and rerun by hand.
+if [ -n "${BLOCKED_REASON:-}" ]; then
+  publish @and_bootstrap blocked
+  echo "auto-new-day: bootstrap blocked ($BLOCKED_REASON); claude was not launched. See $(blocked_path)"
+else
+  publish @and_bootstrap ready
+fi
 exec "$USER_SHELL" -l

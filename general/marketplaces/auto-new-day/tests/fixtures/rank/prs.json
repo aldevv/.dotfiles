@@ -1,0 +1,9 @@
+[
+ {"url":"https://github.com/acme/repo-a/pull/1","repo":"acme/repo-a","createdAt":"2026-01-01T10:00:00Z","updatedAt":"2026-01-14T10:00:00Z"},
+ {"url":"https://github.com/acme/repo-b/pull/2","repo":"acme/repo-b","createdAt":"2026-01-13T10:00:00Z","updatedAt":"2026-01-14T12:00:00Z"},
+ {"url":"https://github.com/acme/repo-c/pull/3","repo":"acme/repo-c","createdAt":"2026-01-14T10:00:00Z","updatedAt":"2026-01-15T09:00:00Z","reRequested":true},
+ {"url":"https://github.com/acme/repo-top/pull/4","createdAt":"2026-01-14T10:00:00Z","updatedAt":"2026-01-14T11:00:00Z"},
+ {"url":"https://github.com/acme/repo-d/pull/5","repo":"repo-d","createdAt":"2025-11-01T10:00:00Z","updatedAt":"2025-11-02T10:00:00Z","reviewedByMe":true},
+ {"url":"https://github.com/acme/repo-e/pull/6","repo":"repo-e","createdAt":"2025-11-20T10:00:00Z","updatedAt":"2025-11-21T10:00:00Z"},
+ {"url":"https://github.com/acme/repo-f/pull/7","repo":"repo-f","createdAt":"2026-01-15T08:00:00Z","updatedAt":"2026-01-15T11:00:00Z","mentioned":true}
+]

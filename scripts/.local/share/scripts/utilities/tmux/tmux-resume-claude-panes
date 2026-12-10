@@ -64,12 +64,16 @@ session_id_for() {
 }
 
 declare -A continued_dirs
-while IFS=$'\t' read -r session window pane dir; do
+while IFS=$'\t' read -r session window pane dir cmd; do
 	dir="${dir#:}"
 	target="${session}:${window}.${pane}"
 	sid="$(session_id_for "$session" "$window" "$pane")"
+	is_saved_as_claude=0
+	[[ "$cmd" =~ ^:claude( |$) ]] && is_saved_as_claude=1
 	if [[ -n "$sid" ]]; then
 		resume_flag="--resume $sid"
+	elif ((!is_saved_as_claude)); then
+		continue
 	elif [[ -z "${continued_dirs[$dir]:-}" ]]; then
 		resume_flag="--continue"
 		continued_dirs[$dir]=1
@@ -78,9 +82,19 @@ while IFS=$'\t' read -r session window pane dir; do
 		# session beats a duplicate of another pane's conversation
 		continue
 	fi
-	wait_for_claude_pane "$target" || continue
+	# The saved command can be wrong for a claude pane (an MCP child like
+	# "npm exec @playwright/mcp"), so resurrect never relaunched it. The
+	# session map is authoritative: respawn without waiting.
+	if ((is_saved_as_claude)); then
+		wait_for_claude_pane "$target" || continue
+	fi
 	# respawn-pane -k replaces the pane's process outright: typing --continue
 	# via send-keys instead would land as a chat message once claude is already
 	# running, since resurrect's own relaunch already has it open by then.
-	tmux respawn-pane -k -c "$dir" -t "$target" "claude --dangerously-skip-permissions $resume_flag"
-done < <(awk -F'\t' '$1=="pane" && $11 ~ /^:claude( |$)/ { print $2"\t"$3"\t"$6"\t"$8 }' "$snapshot")
+	# Keep a shell as the pane process: resurrect saves the pane's first child
+	# as its command, and with claude as the pane process that child is an MCP
+	# server, so the next restore would not see a claude pane. The shell is
+	# interactive so claude gets its own foreground process group; otherwise
+	# pane_current_command reads "zsh" and automatic-rename loses the claude name.
+	tmux respawn-pane -k -c "$dir" -t "$target" "\"\${SHELL:-/bin/zsh}\" -ic 'claude --dangerously-skip-permissions $resume_flag; exec \"\${SHELL:-/bin/zsh}\"'"
+done < <(awk -F'\t' '$1=="pane" { print $2"\t"$3"\t"$6"\t"$8"\t"$11 }' "$snapshot")
