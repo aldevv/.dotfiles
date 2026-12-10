@@ -1,23 +1,6 @@
 ---
 name: investigate
-description: |
-  Run a parallel research investigation on any topic — API fields, object schemas,
-  vendor rules, protocol behaviors, SDK patterns, error codes, internal company
-  systems, etc. Combines public web search with MCP-backed sources (Atlassian,
-  Linear, Notion, Slack, GitHub, Hodor-routed providers, etc.) when the question is
-  about private or internal content.
-
-  AUTO-INVOKE (without the user needing to say "use the skill") whenever the user says
-  any of: "investigate", "look up the docs", "check the docs on", "look for the docs",
-  "search online for", "find out if X exists", "confirm X", "is X documented",
-  "does X support Y", "what does the API say about", "look online", "research X",
-  "find info on", "check if X is a thing", "can we query X", "what fields does X have",
-  "look in confluence for", "find the jira ticket about", "is there an RFC for",
-  "what do our internal docs say about".
-
-  Do NOT invoke for questions answerable from local files, grep, or knowledge already in
-  context. Only invoke when an online or MCP-backed search is the right tool.
-
+description: "Run a parallel research investigation on any topic (API fields, schemas, vendor rules, protocol behavior, SDK patterns, error codes, internal systems), combining web search with MCP-backed sources (tracker, wiki, chat, code hosts) when the question is about private content. Auto-invoke when the user says 'investigate', 'look up the docs', 'check the docs on', 'search online for', 'find out if X exists', 'confirm X', 'is X documented', 'does X support Y', 'what does the API say about', 'research X', 'find info on', 'can we query X', 'what fields does X have', 'look in confluence for', 'find the jira ticket about', 'is there an RFC for', 'what do our internal docs say about'. Not for questions answerable from local files, grep or what is already in context."
 argument-hint: "<topic to investigate>"
 ---
 

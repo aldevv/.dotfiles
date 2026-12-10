@@ -35,6 +35,12 @@ PREV="${CACHE_DIR}/my-settings-applied.json"
 [ -f "$SRC" ] || { echo "apply-my-settings: $SRC missing"; exit 1; }
 command -v jq >/dev/null || { echo "apply-my-settings: jq is required"; exit 1; }
 
+GUARD_TESTS="${HOME}/.claude/hooks/tests/run.sh"
+if [ -x "$GUARD_TESTS" ] && ! "$GUARD_TESTS" >/tmp/guard-tests.log 2>&1; then
+  echo "apply-my-settings: guard hook tests failed, not applying (see /tmp/guard-tests.log)"
+  exit 1
+fi
+
 if [ -f "$PREV" ] && cmp -s "$SRC" "$PREV"; then
   echo "apply-my-settings: my-settings.json unchanged since last apply, skipping"
   exit 0

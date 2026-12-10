@@ -47,12 +47,8 @@ Configs (alias in parens): nvim `~/.config/nvim/init.lua` (`.v`), zsh `~/.config
 
 Shortcuts: files in `~/.config/shortcuts/sf`, dirs in `sd`. Auto-suspend via `xautolock@kanon.service`.
 
-## Test proof screenshots
-When manually testing a change end-to-end (API calls, browser flows, a deployed service, a real CLI run against a live system), screenshot the results to `$HOME/work/.proof/<ticket-title>/<test-name>.png`, one file per test. Frontend changes: the screenshot of the change goes there too. Skip it for test suites, linters, builds and other automated output.
-
-Management reads everything visible in a proof screenshot (SQL comments, query text, labels): keep it to the simplest plain, all-lowercase comment saying what the query shows. Never write "proof", ticket numbers or env names in it; the ticket goes in the filename. In SQL clients, leave a few blank lines above the query and click away so nothing is selected.
-
-When the conversation's goal hinges on what a screenshot shows, open it right away with `xdg-open <file>` without asking. It must show the result itself (menu open, response on screen), not the page after the state is gone.
+## Screenshots
+When the conversation's goal hinges on what a screenshot shows, open it right away with `xdg-open <file>` without asking. It must show the result itself (menu open, response on screen), not the page after the state is gone. Where proof screenshots go is set per tree (the work tree's CLAUDE.md has its own rule).
 
 ## Showing multiple design options
 Combine screenshots of competing options (UI designs, variants from parallel agents) into ONE big image, each labeled and separated by colored bars or gaps. Never hand over a pile of separate files.

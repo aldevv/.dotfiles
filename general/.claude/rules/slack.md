@@ -13,12 +13,11 @@ The `slack-write-block.sh` hook enforces this (denies matching Bash commands and
 ## Exception: my-notifications replies
 
 Approved: writes from the `my-notifications` repo (`aldevv/my-notifications`), i.e. `slack-reply` posting a message I confirmed by tapping Send on the phone, as a thread reply (`th:`), DM (`dm:`) or channel message (`ch:`):
-- G (Mac): `slack-reply g` posts through `sofi-mcp-cli`.
+- G (Mac): `slack-reply g` posts through the work Slack CLI.
 - C (titan): `slack-reply c` runs headless `claude -p` with `MY_NOTIFICATIONS_SLACK_REPLY=1`, which `slack-write-block.sh` lets through for `mcp__claude_ai_Slack__slack_send_message` only.
 - E (elite): `slack-reply e` posts through Slack's web API in its own signed-in headless browser (plain script, no Claude or MCP).
 
-Also approved: running `slack-reply` (or its test chain) to test a reply to my own self-DM when I ask. Never post with `sofi-mcp-cli` directly or set `MY_NOTIFICATIONS_SLACK_REPLY` in an interactive session to get around the hook.
+Also approved: running `slack-reply` (or its test chain) to test a reply to my own self-DM when I ask. Never post with the work Slack CLI directly or set `MY_NOTIFICATIONS_SLACK_REPLY` in an interactive session to get around the hook.
 
 **If you are the headless run `slack-reply c` started** (your system prompt says so, you have no shell, and your only tools are `slack_send_message` plus Slack reads), you ARE the approved path: post the confirmed message exactly as instructed, as a thread reply or new message per the prompt.
 
-Also allowed: a channel I allowlisted for bot requests in a work-scope rules file (the work tree's lazy Slack notes). Post a request to that channel's bot only with the exact text I approved; no replies to people, reactions, edits or other channels.

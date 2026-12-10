@@ -1,7 +1,7 @@
 # Hunk note format (canonical, shared)
 
 The single spec for how any skill writes Hunk notes. Every skill that attaches notes via the
-`hunk` fast path (`pr-code-review`, `pr-code-review-work`, `fix-bug-work`, `impl-connector`,
+`hunk` fast path (`pr-code-review`, any project-scope `*-work` variant, `impl-connector`,
 `newconnector`, …) follows this — do not keep a private copy. The closing report/verdict that
 these notes roll up into is defined in the sibling `format.md`.
 

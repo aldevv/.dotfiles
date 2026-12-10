@@ -1,6 +1,6 @@
 ---
 name: investigate-ticket
-description: "Scope a dev/feature ticket (Story or Task, not a bug) before writing code, using the connected tracker, chat (read-only), wiki and repo: sibling tickets, prior discussion, code owners, conventions, runbooks. Produces a sourced findings doc and an unsent draft message. Use on \"/investigate-ticket\", \"help me scope this ticket\", \"gather context before I write code\", or a pasted ticket URL asked about requirements. Do NOT use for broken/failing/incident tickets (find-bug), for knowledge questions with no ticket (investigate), or where a work-scope skill named investigate-ticket covers the ticket type."
+description: "Scope a dev/feature ticket (Story or Task, not a bug) before writing code, using the connected tracker, chat (read-only), wiki and repo: sibling tickets, prior discussion, code owners, conventions, runbooks. Produces a sourced findings doc and an unsent draft message. Use on \"/investigate-ticket\", \"help me scope this ticket\", \"gather context before I write code\", or a pasted ticket URL asked about requirements. Do NOT use for broken/failing/incident tickets (find-bug), for knowledge questions with no ticket (investigate), or where a project-scope `investigate-ticket-*` variant is listed for the tree."
 argument-hint: [ticket-key-or-url]   # e.g. PROJ-123 or the full ticket URL; if omitted, ask the operator which ticket
 ---
 

@@ -20,7 +20,7 @@ For PRs in repos outside `~/work` / `$WORK` (personal projects, OSS, dotfiles):
 2. No template: the body has the one-line outcome plus a short **Why** section.
 3. Either way, one short phrase or sentence per section. The Why says why the change was made in plain language (motivation, problem, user need), not implementation notes.
 
-Inside `~/work`, `the work `work-gh` skill (`~/work/.claude/skills/work-gh/SKILL.md`)` applies instead (no Why, no template-fill). A work-scoped rule may override this section locally.
+Inside `~/work` / `$WORK`, the work tree's own MR/PR description rules apply instead (no Why, no template-fill).
 
 ## PR/MR comments: draft with add-comment, post only with per-comment approval
 

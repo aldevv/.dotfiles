@@ -265,6 +265,10 @@ else
   [ -n "$profile" ] && model=$(jq -r --arg b "$BUCKET_KEY" '.bucket_models[$b] // empty' "$profile" 2>/dev/null || true)
   CLAUDE="claude --dangerously-skip-permissions"
   [[ "$model" =~ ^[][A-Za-z0-9._:-]+$ ]] && CLAUDE="$CLAUDE --model $model"
+  work_root=$(cd "${WORK:-$HOME/work}" 2>/dev/null && pwd -P) || work_root=""
+  case "$(cd "$REPO_DIR" 2>/dev/null && pwd -P)" in
+    "$work_root"/*) [ -n "$work_root" ] && CLAUDE="$CLAUDE --add-dir '$work_root'" ;;
+  esac
   BOOT_REPO="--repo-dir '$REPO_DIR' "
   [ "$STATUS" = skill ] && BOOT_REPO=""
   ENV_EXPORTS="$(export_if_set AUTO_NEW_DAY_STATE_DIR)$(export_if_set AUTO_NEW_DAY_PROFILE)"

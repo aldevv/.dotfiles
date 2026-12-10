@@ -210,10 +210,23 @@ prelude_verify_push() {
 # same Bash tool call produce identical stdin, so only one mkdir wins. Loser
 # instances exit silently. The marker is GC'd ~5 minutes later by a detached
 # subshell; lingering markers are harmless.
+# Hooks can run with a PATH that lacks coreutils' sha256sum; macOS ships shasum.
+prelude_sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256
+  fi
+}
+
 prelude_dedup_event() {
   local prefix=$1
   local key dir
-  key=$(printf '%s' "$INPUT" | sha256sum | cut -c1-32)
+  key=$(printf '%s' "$INPUT" | prelude_sha256 | cut -c1-32)
+  if [ -z "$key" ]; then
+    echo "ERROR: could not hash the event (no sha256sum or shasum on PATH=$PATH); skipping dedupe"
+    return 0
+  fi
   dir="/tmp/${prefix}-events-$(id -u)"
   mkdir -p "$dir"
   if ! mkdir "$dir/$key" 2>/dev/null; then
@@ -235,7 +248,7 @@ prelude_acquire_pr_lock() {
   [ -d "$repo_dir" ] || repo_dir=$(pwd)
   branch=$(git -C "$repo_dir" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
   pr_num=$(printf '%s' "$url" | grep -Eo '(pull|merge_requests)/[0-9]+' | grep -Eo '[0-9]+' | head -n1)
-  key=$(printf '%s|%s|%s' "$repo_dir" "$branch" "$pr_num" | sha256sum | cut -c1-16)
+  key=$(printf '%s|%s|%s' "$repo_dir" "$branch" "$pr_num" | prelude_sha256 | cut -c1-16)
   dir="/tmp/${prefix}-prlocks-$(id -u)"
   mkdir -p "$dir"
   LOCK_FILE="$dir/$key.lock"
@@ -260,7 +273,7 @@ prelude_create_fix_worktree() {
   repo_root=$(git -C "$repo_dir" rev-parse --show-toplevel 2>/dev/null || echo "$repo_dir")
   repo_name=$(basename "$repo_root")
   short_sha=$(printf '%s' "$head_sha" | cut -c1-8)
-  wt_home="${WT_HOME:-$HOME/worktrees}"
+  wt_home="${WT_HOME:-$(prelude_worktree_home "$repo_root")}"
   FIX_BRANCH="${prefix}-${short_sha}"
   WT_PATH="$wt_home/$repo_name/$FIX_BRANCH"
 
@@ -284,15 +297,66 @@ prelude_create_fix_worktree() {
     return 1
   fi
   echo "created worktree $WT_PATH on new branch $FIX_BRANCH from $head_sha"
-  for f in .envrc CLAUDE.md CLAUDE.local.md; do
-    if [ -e "$repo_root/$f" ] && [ ! -e "$WT_PATH/$f" ]; then
-      ln -s "$repo_root/$f" "$WT_PATH/$f" 2>/dev/null || true
-    fi
-  done
-  if [ -e "$repo_root/.claude" ] && [ ! -e "$WT_PATH/.claude" ]; then
-    ln -s "$repo_root/.claude" "$WT_PATH/.claude" 2>/dev/null || true
-  fi
+  prelude_link_operator_files "$repo_root" "$WT_PATH"
+  prelude_prune_fix_worktrees "$repo_root"
   return 0
+}
+
+# Worktrees of repos under the work tree live under ~/worktrees/work, so they
+# inherit that tree's CLAUDE.md and lazy files like the main checkout does.
+prelude_worktree_home() {
+  local repo_root=$1 work
+  work=$(cd "${WORK:-$HOME/work}" 2>/dev/null && pwd -P) || work=""
+  case "$(cd "$repo_root" && pwd -P)" in
+    "$work"/*) [ -n "$work" ] && { echo "$HOME/worktrees/work"; return; } ;;
+  esac
+  echo "$HOME/worktrees"
+}
+
+# Skills under the work tree's .claude only list when that tree is an added dir.
+prelude_work_add_dir_flag() {
+  local repo_root=$1 work
+  work=$(cd "${WORK:-$HOME/work}" 2>/dev/null && pwd -P) || return 0
+  case "$(cd "$repo_root" && pwd -P)" in
+    "$work"/*) printf -- '--add-dir %q' "$work" ;;
+  esac
+}
+
+# Untracked operator files (env, local memory, lazy files, path rules) don't come
+# with `git worktree add`. Link each one that the worktree lacks.
+prelude_link_operator_files() {
+  local repo_root=$1 wt=$2 f
+  for f in .envrc CLAUDE.md CLAUDE.local.md .claude/lazy .claude/settings.local.json; do
+    [ -e "$repo_root/$f" ] || continue
+    [ -e "$wt/$f" ] && continue
+    mkdir -p "$(dirname "$wt/$f")"
+    ln -s "$repo_root/$f" "$wt/$f" 2>/dev/null || true
+  done
+  # Path-scoped rules don't load through a symlink that points outside the
+  # worktree, so they are copied.
+  for f in "$repo_root"/.claude/rules/*.md; do
+    [ -f "$f" ] || continue
+    [ -e "$wt/.claude/rules/$(basename "$f")" ] && continue
+    mkdir -p "$wt/.claude/rules"
+    cp -p "$f" "$wt/.claude/rules/" 2>/dev/null || true
+  done
+}
+
+# Remove fixer worktrees that are done: older than 2 days, no uncommitted changes,
+# and every commit already on a remote. Anything else is left for the operator.
+prelude_prune_fix_worktrees() {
+  local repo_root=$1 wt branch
+  git -C "$repo_root" worktree prune 2>/dev/null || true
+  git -C "$repo_root" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' | while read -r wt; do
+    case "$(basename "$wt")" in ci-fix-* | pr-review-fix-*) ;; *) continue ;; esac
+    [ -n "$(find "$wt" -maxdepth 0 -mtime +2 2>/dev/null)" ] || continue
+    [ -z "$(git -C "$wt" status --porcelain 2>/dev/null)" ] || continue
+    [ -z "$(git -C "$wt" rev-list HEAD --not --remotes 2>/dev/null)" ] || continue
+    branch=$(git -C "$wt" rev-parse --abbrev-ref HEAD 2>/dev/null)
+    git -C "$repo_root" worktree remove "$wt" 2>/dev/null || continue
+    [ -n "$branch" ] && [ "$branch" != HEAD ] && git -C "$repo_root" branch -D "$branch" >/dev/null 2>&1
+    echo "removed finished fixer worktree $wt ($branch)"
+  done
 }
 
 # Pre-seed Claude Code's per-project trust state for $1=worktree path, so the
