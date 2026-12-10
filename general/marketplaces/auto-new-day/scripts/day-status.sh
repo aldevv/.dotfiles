@@ -9,7 +9,7 @@
 #   --idle-min+), lost (window gone, nothing written), status (status window).
 set -euo pipefail
 
-SCRIPTS_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPTS_DIR="$(CDPATH= cd "$(dirname "$0")" && pwd)"
 usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; }
 die() { echo "day-status.sh: $*" >&2; exit 2; }
 
@@ -31,7 +31,7 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$DATE_DIR" ] || die "--date-dir is required"
 [[ "$IDLE_MIN" =~ ^[0-9]+$ ]] || die "--idle-min must be a number"
-DATE_DIR=$(cd "$DATE_DIR" && pwd)
+DATE_DIR=$(CDPATH= cd "$DATE_DIR" && pwd)
 DAY=$(basename "$DATE_DIR")
 D="$DATE_DIR/dispatch"
 OUT="${OUT:-$(dirname "$DATE_DIR")/$DAY-outcomes.md}"

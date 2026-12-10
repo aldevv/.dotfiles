@@ -3,7 +3,7 @@
 The block a run prints when it finishes: own-work runs (your branch or PR, plus status and
 follow-up windows) and review runs (a teammate's PR, comments drafted and never posted). A human
 skims about ten of these each morning in a narrow tmux pane that opens at the bottom of the output.
-So: top says what happened, bottom says what to do, the last line is the merge state, and the whole
+So: top says what happened, bottom says what to do, the merge state and the PR links are the last lines, and the whole
 block fits one screen. Every skill that ends a run uses this; no private copies. Hunk note shape
 lives in the sibling `diff-note-format.md`.
 
@@ -38,8 +38,9 @@ and exit code) or `--file <path>` (screenshot, response body). `/report open` sh
 - `## Feedback`: own-work, only when the run handled PR comments. One row per comment.
 - `## Findings`: review only (`## Findings: none` when empty). `## Prior items`: re-reviews only.
 - `## Calls I made`: only when the run settled a fork itself instead of asking.
-- `## Your move`, then a blank line, then `Merge:` as the last line. Skip `Merge:` only when no
-  PR exists and none is due.
+- `## Your move`, then a blank line, then `Merge:` (a blank line between several), then the links
+  as the very last lines: one `- PR: <full url>` bullet per PR, or `- Repo: <url>/tree/<branch>`
+  when no PR exists yet. Skip `Merge:` only when no PR exists and none is due; the links always print.
 
 It is read as rendered markdown (Claude's pane, mdp), so lines without a blank line between them
 merge: `Checks:` and `Files:` are bullets under the header, a blank line follows every table, and
@@ -67,7 +68,7 @@ what the thing is, in a few words, where it is used.
 - Columns `#`, `Sev`, `Status`, `Evidence`, plus one short `Who` or `Where`. Prose goes on numbered
   note lines under the table: location, quote cut with `…`, `→` the fix or defect, then
   `checked: <evidence file or command>` and, below `reproduced`, `Not reproduced: <why>`.
-- Evidence is the strongest check behind the row (`~/.claude/rules/review.md`): `reproduced` (ran
+- Evidence is the strongest check behind the row (`~/.claude/lazy/review.md`): `reproduced` (ran
   it, output saved), `cited` (doc or spec, linked), `traced` (read the code path), `inferred`,
   `unverified`. In `## Feedback` it describes how the fix or the reply's claim was checked; in
   `## Findings`, how the defect was.

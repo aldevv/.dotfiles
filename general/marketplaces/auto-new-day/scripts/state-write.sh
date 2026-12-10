@@ -46,6 +46,22 @@ if ! jq -e . "$PARTIAL" >/dev/null 2>&1; then
   exit 6
 fi
 
+# Once state.json is schemaVersion 2 (state.sh migrate), a writer still on the
+# legacy layout (.tickets / top-level ticket keys) must not undo the migration:
+# fold its entries into .items, its fresh values winning over the copied .items.
+if [ "$(jq -r '.schemaVersion // 0' "$STATE_PATH" 2>/dev/null)" = "2" ] \
+  && jq -e '(.schemaVersion // 0) != 2 or has("tickets") or any(keys[]; test("^[A-Z][A-Z0-9]*-[0-9]+$"))' "$PARTIAL" >/dev/null 2>&1; then
+  if ! jq '. as $r
+      | [keys[] | select(test("^[A-Z][A-Z0-9]*-[0-9]+$"))] as $top
+      | ((($r.items // {}) * (reduce $top[] as $k ({}; .[$k] = $r[$k]))) * ($r.tickets // {})) as $items
+      | reduce $top[] as $k ($r; del(.[$k])) | del(.tickets) | .items = $items | .schemaVersion = 2' \
+      "$PARTIAL" >"$PARTIAL.n" || ! mv -f "$PARTIAL.n" "$PARTIAL"; then
+    echo "state-write.sh: folding legacy keys into .items failed; aborting" >&2
+    rm -f "$PARTIAL" "$PARTIAL.n"
+    exit 6
+  fi
+fi
+
 # fsync via dd + conv=fsync so the partial is durable before the rename.
 dd if="$PARTIAL" of="$PARTIAL" conv=notrunc,fsync count=0 2>/dev/null || true
 

@@ -43,7 +43,7 @@ for arg in "$@"; do
   esac
 done
 
-SCRIPTS_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+SCRIPTS_DIR="$(CDPATH= cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 PROFILE="${AUTO_NEW_DAY_PROFILE:-$HOME/.config/auto-new-day/profile.json}"
 
 # $1=jq path into the profile; prints empty when unset, expands a leading ~.
@@ -406,5 +406,9 @@ if [ "$should_dispatch" = 1 ] && [ "$is_dry_run" = 0 ]; then
   echo "$new_cache" >"$CACHE"
   deliver_pending
   [ -n "${PRS_STATUS_CURRENT_FILE:-}" ] || "$SCRIPTS_DIR/pr-age-tag.sh"
+  if [ -z "${PRS_STATUS_CURRENT_FILE:-}" ] && [ -d "$STATE_DIR/dates/$TODAY/dispatch" ]; then
+    "$SCRIPTS_DIR/day-status.sh" --date-dir "$STATE_DIR/dates/$TODAY" >/dev/null 2>&1 \
+      || log "day-status failed for $TODAY"
+  fi
 fi
 log "checked $(jq length <<<"$current") open PRs, $(grep -c . <<<"$events" || true) with new activity"

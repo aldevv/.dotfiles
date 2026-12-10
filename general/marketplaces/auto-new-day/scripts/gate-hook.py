@@ -491,30 +491,44 @@ def handle_pre(payload):
 
 # ---------- approvals from typed prompts ----------
 
-LEAD = r"^(?:(?:yes|yep|ok(?:ay)?|sure|good|great|lgtm)[,.!]?\s+)*(?:(?:please|go ahead and|you can|you may|now)\s+)?"
+LEAD = r"^(?:(?:yes|yep|ok(?:ay)?|sure|good|great|lgtm|go ahead and|go ahead,|please|you can|you may|now|then)[,.!]?\s+)*"
 TAIL = r"(?:\s+(?:please|now))?\s*[.!]*$"
 PHRASES = [
-    (("push",), r"push(?: it| this| that| them| the (?:branch|commits?|changes|fix))?(?: (?:now|to origin))?(?: and (?:open|create) (?:the |a )?(?:pr|pull request))?"),
-    (("push",), r"(?:open|create) the (?:pr|pull request)"),
-    (("post",), r"(?:post|send)(?: it| them| that| this| the (?:drafts?|comments?|replies|reply|review))?"),
-    (("merge", "release", "ticket"), r"merge(?: it| this| that| the pr| #?\d+| https://\S+/pull/\d+| [\w.-]+#\d+)?(?: and release(?: it)?)?"),
-    (("release",), r"release it|cut (?:the|a) release|tag (?:the|a) release"),
+    ((), r"commit(?: it| this| everything| the changes)?"),
+    (("push",), r"push(?: it| this| that| them| everything| the (?:[\w.-]+ )?(?:branch|commits?|changes|fix|repo))?(?: (?:now|up|to origin))?"),
+    (("push",), r"(?:open|create)(?: the| a)?(?: draft)? (?:pr|pull request)"),
+    (("post",), r"(?:post|send)(?: it| them| that| this| everything| the (?:drafts?|comments?|replies|reply|review|answers?))?"),
+    (("post",), r"(?:resolve|close) (?:the |all )?(?:(?:bot|review|open) )?threads?|reply to (?:the |all )?(?:threads?|comments?)"),
+    (("merge", "release", "ticket"), r"merge(?: it| this| that| the pr| #?\d+| https://\S+/pull/\d+| [\w.-]+#\d+)?"),
+    (("release",), r"release(?: it)?|cut (?:the|a) release|tag (?:the|a) release"),
     (("ticket",), r"(?:move|update) the ticket"),
 ]
 GENERIC = re.compile(r"^approved?:?\s+((?:push|post|merge|release|ticket)(?:\s*(?:,|and|&)\s*(?:push|post|merge|release|ticket))*)\s*[.!]*$", re.I)
+CLAUSE_SPLIT = re.compile(r"\s*(?:,\s*(?:and\s+)?(?:then\s+)?|\s(?:and\s+then|and|then|&)\s)\s*", re.I)
+
+
+def clause_actions(clause):
+    for actions, body in PHRASES:
+        if re.match(LEAD + "(?:" + body + ")" + TAIL, clause, re.I):
+            return set(actions)
+    return None
 
 
 def approved_actions(prompt):
+    """Actions the operator's typed prompt approves; every clause must be an approval phrase."""
     text = prompt.strip()
     if not text or "\n" in text or len(text) > 120 or text.endswith("?"):
         return []
     generic = GENERIC.match(text)
     if generic:
         return sorted(set(re.findall(r"push|post|merge|release|ticket", generic.group(1).lower())))
-    for actions, body in PHRASES:
-        if re.match(LEAD + "(?:" + body + ")" + TAIL, text, re.I):
-            return list(actions)
-    return []
+    granted = set()
+    for clause in CLAUSE_SPLIT.split(re.sub(LEAD, "", text, flags=re.I)):
+        actions = clause_actions(clause)
+        if actions is None:
+            return []
+        granted |= actions
+    return sorted(granted)
 
 
 def is_print_mode():

@@ -1,7 +1,7 @@
 # Closing block: what it looks like
 
 The last thing a finished run prints. Top: what happened. Bottom: what you do now, then the merge
-state as the very last line. `<...>` is a placeholder. Sections with nothing in them are left out.
+state, then the link to each PR as the very last lines. `<...>` is a placeholder. Sections with nothing in them are left out.
 
 ## Own-work (your branch or PR; also status and follow-up windows)
 
@@ -36,6 +36,8 @@ state as the very last line. `<...>` is a placeholder. Sections with nothing in 
 4. (optional) <short item, exact target>
 
 Merge: ⛔ blocked, 2 unpushed commits, 1 open thread, no approval · approved: no (waiting on <login>)
+
+- PR: https://github.com/<owner>/<repo>/pull/<n>
 ```
 
 ## Review (a teammate's PR; comments drafted, never posted)
@@ -69,12 +71,14 @@ Merge: ⛔ blocked, 2 unpushed commits, 1 open thread, no approval · approved: 
 2. (optional) Run build and tests before approving: `<command>`
 
 Merge: ✅ ready · approved: no (waiting on <login>)
+
+- PR: https://github.com/<owner>/<repo>/pull/<n>
 ```
 
 The review's own opinion lives in the verdict line and item 1. `Merge:` is the live GitHub state
 from `merge-state.sh`, so it can read `ready` while you still request changes.
 
-## Quiet cases
+## Short cases (nothing to report)
 
 Approve:
 ```
@@ -89,6 +93,8 @@ Approve:
 1. **Approve: `gh pr review <n> --approve`**
 
 Merge: ⛔ blocked, no approval · approved: no (waiting on <you>, <login>)
+
+- PR: https://github.com/<owner>/<repo>/pull/<n>
 ```
 
 Nothing owed, two PRs:
@@ -102,5 +108,9 @@ Nothing owed, two PRs:
 1. **Nothing, waiting on <login>'s review**
 
 Merge <repo>#<n>: ⛔ blocked, no approval · approved: no (waiting on <login>)
+
 Merge <other-repo>#<m>: ✅ ready · approved: yes (<login>)
+
+- PR: https://github.com/<owner>/<repo>/pull/<n>
+- PR: https://github.com/<owner>/<other-repo>/pull/<m>
 ```

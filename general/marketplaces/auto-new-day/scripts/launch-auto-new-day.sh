@@ -140,7 +140,7 @@ fi
 
 # --- install mode (setup, then exit) ---
 if [ "$INSTALL" = "1" ]; then
-  SKILL_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+  SKILL_DIR="$(CDPATH= cd "$(dirname "$0")/.." && pwd)"
   SRC_DIR="$SKILL_DIR/references/systemd"
   DST_DIR="$HOME/.config/systemd/user"
 
@@ -202,7 +202,7 @@ fi
 
 # --- show/set schedule mode (inspect or update timer, then exit) ---
 TIMER_DST="$HOME/.config/systemd/user/auto-new-day-sweep.timer"
-TIMER_SRC="$(cd "$(dirname "$0")/.." && pwd)/references/systemd/auto-new-day-sweep.timer"
+TIMER_SRC="$(CDPATH= cd "$(dirname "$0")/.." && pwd)/references/systemd/auto-new-day-sweep.timer"
 
 if [ "$SHOW_TIME" = "1" ]; then
   if [ ! -f "$TIMER_DST" ]; then
@@ -261,7 +261,7 @@ SWEEP_LOG="$LOG_DIR/sweep.log"
 [ "$DRY_RUN" = "1" ] && SWEEP_LOG="$LOG_DIR/sweep-dryrun.log"
 STATE_DIR="${AUTO_NEW_DAY_STATE_DIR:-$HOME/.local/state/auto-new-day}"
 LOCK_FILE="$STATE_DIR/.sweep.lock"
-SCRIPTS_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPTS_DIR="$(CDPATH= cd "$(dirname "$0")" && pwd)"
 SESSION_ID=$(cat /proc/sys/kernel/random/uuid)
 STATUS_FILE="$LOG_DIR/runs/$SESSION_ID.json"
 mkdir -p "$LOG_DIR/runs" "$STATE_DIR/dispatch" "$STATE_DIR/done"
@@ -301,21 +301,13 @@ done
 exec 9>>"$LOCK_FILE"
 flock -n 9 || fail "a sweep is already running (lock: $LOCK_FILE); not starting another"
 
-# 4. Safe kill of the previous AUTO-new-day session. If yesterday's session
-#    still has non-sweep windows (a manual mid-day re-run, or an ad-hoc
-#    window the operator opened in it), DON'T destroy them; rename the
-#    session aside so the user can `tmux attach -t AUTO-new-day-prev-<weekday>`
-#    later. Today's sweep then gets a clean session.
+# 4. Never kill the previous AUTO-new-day session: the operator reviews it
+#    later. Rename it aside (`tmux attach -t AUTO-new-day-prev-<weekday>-<hhmm>`)
+#    so today's sweep gets a clean session.
 if tmux has-session -t "$SESSION" 2>/dev/null 9>&-; then
-  non_sweep=$(tmux list-windows -t "$SESSION" -F '#{window_name}' 2>/dev/null 9>&- | grep -vxE 'sweep|placeholder' | wc -l | tr -d ' ')
-  if [ "${non_sweep:-0}" -gt 0 ]; then
-    archive="${SESSION}-prev-$(date +%A-%H%M | tr 'A-Z' 'a-z')"
-    log "previous $SESSION has $non_sweep non-sweep window(s); renaming to $archive"
-    tmux rename-session -t "$SESSION" "$archive" 9>&- || true
-  else
-    log "killing stale $SESSION (no in-flight work)"
-    tmux kill-session -t "$SESSION" 2>/dev/null 9>&- || true
-  fi
+  archive="${SESSION}-prev-$(date +%A-%H%M | tr 'A-Z' 'a-z')"
+  log "renaming previous $SESSION to $archive (kept open for review)"
+  tmux rename-session -t "$SESSION" "$archive" 9>&- || true
 fi
 
 SLASH_CMD="${AUTO_NEW_DAY_SLASH:-/auto-new-day:new-day}"

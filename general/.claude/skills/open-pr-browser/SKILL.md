@@ -1,10 +1,10 @@
 ---
-name: open-pr
-description: Open a pull request (or GitLab merge request) in the browser. With no argument, opens the PR for the current branch; also takes a PR/MR number, URL or branch name. Triggers on "/open-pr", "open the PR", "open my PR in the browser", "show me the PR in the browser", "open the MR". Read-only: it never creates, edits or comments on a PR. To create one use `gh pr create`; to list PR status use `my-prs`; to read comments use `show-comments`.
+name: open-pr-browser
+description: Open a pull request (or GitLab merge request) in the browser; no argument means the current branch, or pass a PR/MR number, URL or branch. Use on "/open-pr-browser", "open the PR", "open my PR in the browser", "open the MR". Read-only, never creates, edits or comments. Do NOT use to create a PR (gh pr create), list status (my-prs), or read comments (show-comments).
 argument-hint: '[<pr number | url | branch>]'
 ---
 
-# open-pr
+# open-pr-browser
 
 Open the PR in the default browser and stop. One command, no questions.
 

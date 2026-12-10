@@ -8,15 +8,27 @@ PROFILE="${AUTO_NEW_DAY_PROFILE:-$HOME/.config/auto-new-day/profile.json}"
 SETTINGS="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
 while [ $# -gt 0 ]; do
   case "$1" in
-    --profile) PROFILE="$2"; shift ;;
-    --settings) SETTINGS="$2"; shift ;;
-    *) echo "FAIL: preflight: unknown arg $1"; exit 1 ;;
+    --profile)
+      PROFILE="$2"
+      shift
+      ;;
+    --settings)
+      SETTINGS="$2"
+      shift
+      ;;
+    *)
+      echo "FAIL: preflight: unknown arg $1"
+      exit 1
+      ;;
   esac
   shift
 done
 
 failed=0
-fail() { echo "FAIL: $*"; failed=1; }
+fail() {
+  echo "FAIL: $*"
+  failed=1
+}
 warn() { echo "WARN: $*"; }
 
 for bin in claude jq gh git tmux flock; do

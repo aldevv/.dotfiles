@@ -47,9 +47,9 @@ Read it: `gh issue view <url> --json title,body,labels,comments` or `gh pr view 
 You wrote the change, so you don't review it. Follow `../../references/review-isolation.md` (resolve it from this skill's base directory):
 
 - Spawn ONE fresh reviewer agent with only: `git diff <base>...HEAD` plus the working-tree diff, the changed-file list most-changed first, the issue/PR text, the project rules you loaded in Step 0, and the top 20 entries of the nearest `.claude/review-examples/severe.md`. It reviews the changed files first and cites a changed line for every finding.
-- Spawn 2 separate validator agents per BLOCKER/MAJOR finding (3 under `--no-subagents` passes, each a fresh agent), each given only the claim, `file:line`, diff path and check to run. A finding counts as `✓2` only when 2 of them agree. Fix the findings that validate and re-run the build/tests.
-- Record severe items in the severe-examples file (reference section 5): own BLOCKER/MAJOR findings that ended `✓2` or better, plus any review item on our PR that a human or bot marked severe and you judged real and fixed (`source: <login>`).
-- If you are running inside a subagent and can't spawn, skip the agents, review inline, mark findings `✓0 (not isolated)` and write `isolation: none` in the Step 4 summary.
+- Spawn 2 separate validator agents per BLOCKER/MAJOR finding (3 under `--no-subagents` passes, each a fresh agent), each given only the claim, `file:line`, diff path and check to run. A finding is kept only when 2 of them agree. Fix the findings that validate and re-run the build/tests.
+- Record severe items in the severe-examples file (reference section 5): own BLOCKER/MAJOR findings that survived validation, plus any review item on our PR that a human or bot marked severe and you judged real and fixed (`source: <login>`).
+- If you are running inside a subagent and can't spawn, skip the agents, review inline, mark findings `not isolated` and write `isolation: none` in the Step 4 summary.
 
 ## Step 4. Commit locally, then stop
 

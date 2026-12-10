@@ -1,7 +1,7 @@
 ---
 name: skill-md-improver
-description: Spawn 5 parallel critique agents to review a SKILL.md from distinct angles (triggering accuracy, workflow executability, organization, composition/delegation, guardrails & portability), synthesize the findings into a tiered punch-list, and apply the changes the user picks. Triggers on "/skill-md-improver", "improve this skill", "review my skill", "audit my skill", "audit skill", "audit this SKILL.md", "make this skill better", "have agents look at the skill", or any explicit request for a multi-angle SKILL.md review. Do NOT trigger for typo passes or single-step tweaks (direct edit is faster). On contested triggers vs `skill-creator:skill-creator`: `skill-creator` is the right call for scaffolding a new skill from scratch AND for eval-driven iteration with quantitative benchmarks (test prompts, with-skill vs baseline runs, pass-rate scoring, programmatic description-triggering optimization). `skill-md-improver` is the right call for a qualitative multi-angle audit of an existing SKILL.md — no eval harness, no benchmark scoring, just 5 lensed critics and a tiered punch-list. If the user wants to *score* or *eval* the skill, defer to `skill-creator`. Sibling skills for related artifacts — `readme-md-improver` (READMEs), `hook-review` (Claude Code hooks), `neovim-plugin-review` (nvim plugins) — defer to those when the target is one of those artifact types.
-argument-hint: "[path-to-skill-md]" — optional. Defaults to ./SKILL.md when invoked from inside a skill folder. Pass an explicit path otherwise (e.g. `~/.claude/skills/foo/SKILL.md` or `~/.dotfiles/general/.claude/skills/foo/SKILL.md`).
+description: Spawn 5 parallel critique agents to review an existing SKILL.md from distinct angles (triggering accuracy, workflow executability, organization, composition/delegation, guardrails and portability), merge the findings into a tiered punch-list, and apply the changes the user picks. Triggers on "/skill-md-improver", "improve this skill", "review my skill", "audit my skill", "audit this SKILL.md", "make this skill better", "have agents look at the skill", or any request for a multi-angle SKILL.md review. Do NOT trigger for typo passes or single-step tweaks (edit directly). `skill-creator:skill-creator` instead scaffolds new skills and runs eval-driven iteration (test prompts, baseline runs, pass rates, description-triggering optimization); this one is a qualitative audit with no eval harness. If the user wants to score or eval the skill, use `skill-creator`. For READMEs use `readme-md-improver`, for hooks `hook-review`, for nvim plugins `neovim-plugin-review`.
+argument-hint: '[path-to-skill-md] (optional; defaults to ./SKILL.md inside a skill folder, else pass a path such as ~/.claude/skills/foo/SKILL.md)'
 ---
 
 # skill-md-improver
@@ -12,6 +12,7 @@ Multi-agent SKILL.md review: 5 critique angles in parallel, synthesized into a t
 
 - [`SKILL.md`](SKILL.md) — this file. Workflow, agent angles, concrete techniques.
 - [`references/conventions.md`](references/conventions.md) — distilled rules from `~/.claude/lazy/skills.md` (portability, composability, frontmatter checklist, standard layout). Backs angle-1 and angle-5.
+- [`scripts/skill-descriptions.sh`](scripts/skill-descriptions.sh): prints `name<TAB>description` for every installed skill in one call. Feeds angles 1 and 4.
 - [`references/avoid.md`](references/avoid.md) — Bad → Better antipatterns for SKILL.md content (bloated descriptions that don't disambiguate, steps that rely on author-only context, helpers that should be skills, etc.). Read during step 5 when applying changes.
 
 ## Table of contents
@@ -49,13 +50,15 @@ Multi-agent SKILL.md review: 5 critique angles in parallel, synthesized into a t
 - Read the SKILL.md in full **first** — subagents shouldn't repeat this.
 - Read alongside it, only what's needed:
   - Sibling files in the skill folder: `references/*.md`, `scripts/*` (any). Detail in the body should match what these files actually contain.
-  - Other skills in the same parent — `ls ~/.claude/skills/` for installed user-level skills, and (on the author's machine) `ls ~/.dotfiles/general/.claude/skills/` for the dotfiles source. Both are listed because the stowed location is the canonical install and the dotfiles location is the editable source; checking either alone misses skills the other has. Cross-check sibling-skill descriptions to spot trigger collisions.
+  - Sibling-skill descriptions: run `scripts/skill-descriptions.sh` (add a project's `.claude/skills` as an argument when the target lives in one). It scans both the stowed install and the dotfiles source in one call, so nobody opens sibling SKILL.md files one by one. Keep its output for the angle-1 and angle-4 briefs.
   - `references/conventions.md` first (hand-distilled cache of `~/.claude/lazy/skills.md`). Only re-read `~/.claude/lazy/skills.md` itself when you suspect the cache is stale — e.g. the user mentions a new convention in the conversation, or the cache references a rule that no longer reads as load-bearing in `~/CLAUDE.md`.
   - Any `lib/` or helper scripts the skill claims to use, to verify they exist and match the body's description.
 
 ### 2. Spawn all 5 agents in parallel
 
 Send a **single message with five `Agent` tool calls** so they run concurrently. Each gets a different angle; each prompt names the angles the others own so they don't overlap.
+
+**Paste the context into each brief instead of sending agents to read it.** Wall time is the slowest critic, and most of a critic's time goes to re-reading what step 1 already read. Every brief carries the target SKILL.md with line numbers (`cat -n`), plus only what its angle needs: angles 1 and 4 get the `skill-descriptions.sh` output; angles 1, 4 and 5 get `references/conventions.md`; angles 2 and 3 get the sibling-file list with line counts. Agents may still open a sibling file (`references/`, `scripts/`) to check a claim, but should not re-read what the brief already contains.
 
 **Angle 1 — Triggering accuracy / frontmatter.** Does the `description` spell out concrete signals that should invoke this skill? Are trigger phrases specific (not generic "use this for X")? Do "Do NOT trigger" cases name sibling skills and explain who wins on contested triggers? Is `argument-hint` accurate (matches actual arg parsing in steps)? Is `name` the same as the folder? Frontmatter checklist — cross-check against `references/conventions.md`.
 
@@ -74,9 +77,9 @@ Every prompt must include:
 - **Lens owned**: one of the five.
 - **Lenses NOT owned**: list the other four explicitly. Tell the agent to defer those to other reviewers.
 - **Citations**: every concrete claim references `SKILL.md:N` (or other file:line in the skill folder).
-- **Length**: findings and evidence only.
-- **Form**: bullets, with replacement text where they'd reword something.
-- **Model**: `sonnet` — analysis, not heavy reasoning.
+- **Length**: findings and evidence only, at most ~10 findings, most important first. No preamble, no restating the skill.
+- **Form**: one line per finding, `SKILL.md:N | bug/high/medium/low | issue | replacement text or "none"`. A fixed shape lets step 4 merge the five lists mechanically.
+- **Model**: `sonnet`: analysis, not heavy reasoning.
 
 ### 4. Synthesize into a tiered punch-list
 
@@ -93,13 +96,13 @@ Present the synthesis with the four tiers, then use `AskUserQuestion` with 4 sco
 
 - For heavy additions (worked examples, decision tables, scripted helpers) extract to `references/<topic>.md` or `scripts/<name>.{sh,py}` and link from SKILL.md. Keep SKILL.md a workflow, not a manual.
 - After editing, re-read SKILL.md front to back to catch broken anchors, stale TOC entries, file-reference rot, mismatched step numbers.
-- Worked **Bad → Better** antipatterns for common SKILL.md sins live in `references/avoid.md` — read them when applying changes; the **Better** form usually points at the specific replacement shape.
+- Worked **Bad → Better** antipatterns for common SKILL.md sins live in `references/avoid.md`. List its entries with `grep -n '^## ' references/avoid.md` and read only the ones matching the fixes you are about to make; the **Better** form usually points at the specific replacement shape.
 - Post-edit handoff to `skill-creator:skill-creator`: see Composition below.
 
 ## Composition
 
 - **Subagents**: invoked via `Agent` with `subagent_type=general-purpose`. They are scoped Agent calls, not separate skills, because each one needs a custom angle prompt.
-- **Post-edit handoff to `skill-creator:skill-creator`**: when frontmatter (description, argument-hint, name) or delegation changed in step 5, hand off to `skill-creator` for the description-triggering / overlap pass — it's the canonical referee per the user's `~/CLAUDE.md` convention. Don't duplicate that work here.
+- **Post-edit handoff to `skill-creator:skill-creator`**: when frontmatter (description, argument-hint, name) or delegation changed in step 5, hand off to `skill-creator` for a review of the changed description and overlap only; it's the canonical referee per the user's `~/CLAUDE.md` convention. Its eval and description-optimization loops take a long time; run them only when the user asks for scoring. When step 5 changed only the body, skip the handoff.
 - This skill does not delegate to other review skills (`readme-md-improver`, `hook-review`, `neovim-plugin-review`) — they're for different artifact types.
 
 ## Guardrails

@@ -20,17 +20,17 @@ A validator that saw the reviewer's reasoning (or wrote the code) confirms inste
 - **Validators are always `Agent(...)` spawns, distinct from the reviewer agent and from each other.** That holds with or without `--no-subagents`.
 - **The validator prompt carries only:** the claim as one sentence, its `file:line` anchor, the diff path, and the check to run (doc fetch, code path trace, local reproduction, spec quote). Add the operational kit (section 1) when the check needs a live or local run. Leave out the reviewer's evidence level, its argument, other validators' verdicts, and the severe-findings examples (they bias toward "yes, severe").
 - **With `--no-subagents`**, a validation pass is **one** fresh validator agent that checks the whole finding list. Run `VALIDATION_PASSES` (default 3, `passes=<N>` clamps to 2..5) passes as separate agents, never inline. Do not give pass N the verdicts of passes 1..N-1.
-- **`✓N` counts independent validator agents that agreed** (per-level breakdown per `~/.claude/rules/review.md`). A same-session recheck counts for nothing. If a pass flips a verdict, surface the disagreement and downgrade the evidence level, never average it away.
+- **Only independent validator agents count as verification.** Each finding carries its evidence level and a `checked:` pointer per `~/.claude/lazy/review.md`. A same-session recheck counts for nothing. If a pass flips a verdict, surface the disagreement and downgrade the evidence level, never average it away.
 
 ### Allowed exceptions
 
 - A skill may be stricter than section 4 (for example "never flag unchanged code" on a teammate's PR).
 - Tools that always run their own isolated fan-out regardless of `--no-subagents` (a vendor-managed review skill, an adversarial multi-finder sweep) satisfy this contract. They only cost more.
-- An adversarial cross-check between two validators (B challenges A, an arbiter reconciles) is allowed **only after** each one has written its own independent verdict. Only those first verdicts count toward `✓N`.
+- An adversarial cross-check between two validators (B challenges A, an arbiter reconciles) is allowed **only after** each one has written its own independent verdict. Only those first verdicts count as verification.
 
 ## 3. Nesting fallback
 
-Subagents cannot spawn subagents. The coordinator (top-level session) spawns reviewers and validators directly. A reviewer never spawns its own validators. If the skill is already running inside a subagent and cannot spawn, do the work inline, and mark every finding `✓0 (not isolated)` and the review `isolation: none` in its report, so nobody mistakes it for a verified review.
+Subagents cannot spawn subagents. The coordinator (top-level session) spawns reviewers and validators directly. A reviewer never spawns its own validators. If the skill is already running inside a subagent and cannot spawn, do the work inline, and mark every finding `not isolated` and the review `isolation: none` in its report, so nobody mistakes it for a verified review.
 
 ## 4. Diff-first scope
 
@@ -56,7 +56,7 @@ Appended by review and fix skills per `auto-new-day/references/review-isolation.
 
 ### When to record
 
-- **Our own review:** a finding at the top two tiers of the skill's scale (BLOCKER/MAJOR, Critical/High, Blocking) that survived validation with at least 2 agreeing validator agents (`✓2` or better).
+- **Our own review:** a finding at the top two tiers of the skill's scale (BLOCKER/MAJOR, Critical/High, Blocking) that survived validation with at least 2 agreeing validator agents.
 - **Someone flagged it for us:** a human or review bot on a PR we authored marked a change severe: a stated Blocking/Critical/High/Major (or a red-tier bot glyph), or a CHANGES_REQUESTED review tied to a specific line. Record it when the fix worker addresses it, after judging that it's real. A finding judged false is never recorded.
 - Recording is local bookkeeping. Unattended runs do it without asking. It never posts anything.
 
@@ -77,7 +77,7 @@ Prepend (newest first) one entry:
 - Fix: <one line, or at most 4 lines of code>
 ```
 
-Dedupe by pattern: if an entry with the same pattern exists, bump `Seen`, update `last` and the link, and refine the edge case if the new one is sharper. Don't add a second copy. Keep at most 60 entries; past that, drop the entry with the lowest `Seen` and the oldest `last`. Keep entries project-neutral in wording, except for the code excerpt itself.
+Dedupe by pattern: if an entry with the same pattern exists, bump `Seen`, update `last` and the link, and refine the edge case if the new one is sharper. Don't add a second copy. Keep at most 60 entries; past that, drop the entry with the lowest `Seen` and the oldest `last`. Keep entries project-neutral in wording, except for the code excerpt itself. When the domain pack ships a severe-record script (`add` reads one entry on stdin, `top N` prints the newest N), use it for both the record and the read instead of editing the file by hand: it locks the file and applies these dedupe and cap rules.
 
 ### How reviewers use them
 

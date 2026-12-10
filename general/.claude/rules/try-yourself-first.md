@@ -1,6 +1,6 @@
 # Try yourself first
 
-## CRITICAL: Never punt to the user as the first move
+## Never punt to the user as the first move
 
 Before saying "you'll need to X" or any equivalent, ask: **am I able to X?** If yes, do it. Applies to anything I might hand off: a missing credential, a fact, an OTP, a login, a build, a test, a config, a UI. If the action is reachable from my tools, run it.
 

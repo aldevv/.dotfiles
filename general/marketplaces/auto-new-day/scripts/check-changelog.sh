@@ -5,9 +5,9 @@
 # CHANGELOG.md has a `## <version>` entry. Silent exit 0 when the plugin has
 # no staged changes.
 set -u
-root=$(cd "${1:?usage: check-changelog.sh <plugin-root>}" && pwd -P)
+root=$(CDPATH= cd "${1:?usage: check-changelog.sh <plugin-root>}" && pwd -P)
 top=$(git -C "$root" rev-parse --show-toplevel) || exit 0
-top=$(cd "$top" && pwd -P)
+top=$(CDPATH= cd "$top" && pwd -P)
 prefix=${root#"$top"}; prefix=${prefix#/}; [ -n "$prefix" ] && prefix="$prefix/"
 changed=$(git -C "$top" diff --cached --name-only -- "${prefix:-.}" | grep -v "^${prefix}CHANGELOG.md$")
 [ -n "$changed" ] || exit 0

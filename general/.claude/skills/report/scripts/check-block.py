@@ -1,6 +1,6 @@
 #!/usr/bin/env -S python3 -I
 """Check a printed closing block for the few things that make it usable
-(references/format.md): the Merge: line(s) come last, `## Your move` has numbered
+(references/format.md): the Merge: line(s) then the PR links come last, `## Your move` has numbered
 items with item 1 in bold, and finding tables carry Sev, Status and Evidence.
 
 Usage: check-block.py [file]   (reads stdin when no file is given)
@@ -22,9 +22,13 @@ def check(text):
     problems = []
 
     content = [l for l in lines if l.strip()]
+    links = [i for i, l in enumerate(content) if re.match(r"- (PR|Repo): https?://", l)]
+    if not links or links != list(range(links[0], len(content))):
+        problems.append("end with the links: one `- PR: <url>` (or `- Repo: <url>`) line per PR, after Merge:")
+    tail = len(content) - len(links) if links else len(content)
     merges = [i for i, l in enumerate(content) if re.match(r"Merge( \S+#\d+)?:", l)]
-    if merges and merges != list(range(merges[0], len(content))):
-        problems.append("the Merge: line(s) must be the last lines of the block")
+    if merges and merges != list(range(merges[0], tail)):
+        problems.append("the Merge: line(s) come right before the links, after Your move")
 
     items = [l for l in lines[moves[-1] + 1 :] if re.match(r"\d+\. ", l)]
     if not items:

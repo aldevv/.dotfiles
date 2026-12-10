@@ -36,7 +36,7 @@
 
 set -u
 
-SCRIPTS_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPTS_DIR="$(CDPATH= cd "$(dirname "$0")" && pwd)"
 
 # Approver GitHub logins whose APPROVED review clears a PR. The engine passes
 # them space-separated via AUTO_NEW_DAY_APPROVERS; empty is legal (no PR ever

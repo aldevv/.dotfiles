@@ -1,6 +1,8 @@
 # Review rules
 
-## CRITICAL: Verify review findings with subagents
+Loaded on demand (indexed in `~/CLAUDE.md`). Applies to every review: PRs, diffs, code, design docs, finding tables.
+
+## Verify review findings with subagents
 
 When I ask you to review something (a PR, a diff, a chunk of code, a design doc, an architecture sketch), **every non-trivial finding must be verified by a subagent before you report it to me.** Use multiple subagents in parallel for anything complex or important. False positives are not acceptable: a confidently-stated claim that turns out to be wrong wastes more time than no review at all.
 
@@ -8,13 +10,13 @@ When I ask you to review something (a PR, a diff, a chunk of code, a design doc,
 
 When in doubt, verify. The cost of a wasted subagent call is minutes; the cost of a wrong assertion is your credibility for the rest of the session.
 
-## CRITICAL: Behavioral claims need reproduction, not source-reading
+## Behavioral claims need reproduction, not source-reading
 
 For a claim about how a system BEHAVES at runtime (an error message, a retry, a serialization, timing, a runtime quirk), verification means reproducing it end-to-end and observing the actual output. Reading or tracing the source is not verification: several agents can read the same code and confidently agree on the wrong answer, so N subagents that all source-traced and none ran the code is N guesses, not a check. Their agreement is not evidence.
 
 Before you tell a teammate (or me) they're wrong about a behavior, reproduce their exact case first: build the real artifact at the version actually in use (the pinned dependency, not `main`/HEAD), trigger the exact path, and look at what it actually produces. One real run outranks any amount of static analysis and settles the disagreement. Only assert they're wrong after it fails to reproduce; if you genuinely can't run it, call the claim unverified rather than rebutting it from source.
 
-## CRITICAL: What to report, what to skip
+## What to report, what to skip
 
 Precision comes from explicit criteria, not from "only report high-confidence findings".
 
@@ -28,7 +30,7 @@ Precision comes from explicit criteria, not from "only report high-confidence fi
 - **Minor:** correct today but fragile or misleading. E.g. an error message missing the operation name; a magic string that should be a constant per a loaded rule.
 - **Nit:** only if the user asked for nits.
 
-## CRITICAL: Evidence level and what was checked, on every finding
+## Evidence level and what was checked, on every finding
 
 Every review finding (whether posted in chat, drafted as a comment, or written into a report) carries an **evidence level** and a **`checked:` pointer** to what was actually run or read. No confidence percentages and no verifier counts: neither tells the reader what was checked.
 
@@ -48,7 +50,7 @@ Example formats:
 
 If verifiers disagree, surface the disagreement in the row and downgrade the level; don't average it silently.
 
-## CRITICAL: Present findings as a table
+## Present findings as a table
 
 Always present review/code-review issues and findings as a table in chat output (one row per finding), never as a prose list. Applies to every review, any repo. Include **Evidence** as its own column and the `checked:` pointer on the row or its note line, so each row satisfies the evidence rule above.
 
