@@ -4,6 +4,18 @@ Newest first. One entry per `.claude-plugin/plugin.json` version; the pre-commit
 
 **Rollback:** find the commit that set a version with `git log --oneline -S'"version": "<X>"' -- <plugin>/.claude-plugin/plugin.json`, then `git revert <sha>` (or `git checkout <sha> -- <plugin>/<file>` for one file), bump the version, add an entry here, and reinstall (`claude plugin marketplace update <m> && claude plugin update <p>@<m>`).
 
+## 0.1.56 (2026-12-10)
+- `prs-status-tray`: opening the menu (left or right click) marks every PR seen and turns the bubble gray. "Mark all as seen" is gone.
+- New bucket flow skills `/auto-new-day:inreview`, `inprogress`, `inreview-others` and `ready-to-merge`: the entrypoint every sweep window runs. A flow resolves the worker from `bucket_skills[<bucket>]` and runs it with the args unchanged; workers and `bucket_skills` are unchanged.
+- In-review and follow-up window rules moved from the `rtm-window.sh` prompt strings into the `inreview` / `inprogress` flows and the shared `references/window-rules.md`; `rtm-window.sh` now launches the flow with `--window`, `--body-file` and `--status-file`.
+- The ready-to-merge window runs `/auto-new-day:ready-to-merge <skill>`, which carries the wait-for-approval rules that were an appended system prompt.
+- Dispatched worker windows launch `/auto-new-day:<bucket> [--worker <skill>] <worker args>`; `--worker` carries the label-routed pick. Saved plans that name the worker directly still replay.
+
+## 0.1.55 (2026-12-10)
+- In-review and follow-up windows: when a blocker waits on someone else, name who to ask and where, with a ready-to-paste message in a senior-engineer tone (`ASK_NOTE` in `rtm-window.sh`).
+- `apush` and `apost` approve push and post. `post` now covers only comments, reviews and replies: `gh pr edit|ready|close|reopen|lock|unlock` and `glab mr update|close` moved to `push` (gates and gh shim).
+- The self-protection check blocks only writes: reads, `git status|diff|log|show`, redirects to other files and `cp`/`rsync` out of a protected file now pass when a command names a gate file.
+
 ## 0.1.54 (2026-12-10)
 - Review rules moved from `~/.claude/rules/review.md` to the lazy file `~/.claude/lazy/review.md`; skill references updated.
 
