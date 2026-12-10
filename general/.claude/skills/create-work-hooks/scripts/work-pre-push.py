@@ -91,13 +91,29 @@ def strip_heredocs(cmd):
     return "\n".join(out)
 
 
+REDIRECT_OPERATOR = re.compile(r"\d*(>>?|<)")
+REDIRECT_WITH_TARGET = re.compile(r"\d*(>>?|<)\S")
+
+
 def segments(cmd):
     # Backticks and $( run commands, so treat them as separators. A $( inside a quoted string is missed.
     cmd = strip_heredocs(cmd).replace("`", " ; ").replace("$(", " ( ").replace("\n", " ; ")
     lexer = shlex.shlex(cmd, posix=True, punctuation_chars=";&|()")
     lexer.whitespace_split = True
     segment = []
+    redirect_left = 0
     for token in lexer:
+        if redirect_left:
+            redirect_left -= 1
+            # `2>&1` lexes as `2>`, `&`, `1`: that `&` is part of the redirect, not a separator.
+            if token == "&":
+                redirect_left = 1
+            continue
+        if REDIRECT_OPERATOR.fullmatch(token):
+            redirect_left = 1
+            continue
+        if REDIRECT_WITH_TARGET.match(token):
+            continue
         if token in SEPARATORS or set(token) <= set(";&|()"):
             if segment:
                 yield segment
