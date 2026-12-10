@@ -38,6 +38,8 @@ Read like a tired engineer typing a reply, not a memo.
 - **Rarely, one subtle slip.** At most one per message, and often none. Make it the kind people don't notice: a missing apostrophe ("dont", "its" for "it's"), a skipped comma, no final period. No misspelled words. Never in names, numbers, code identifiers, ids, or anything someone might copy.
 - **Never add reasons or benefits the draft doesn't state.** No "so that", "which means", "making it easier to". If you're unsure what something means, say less, not more.
 - **Don't be pushy.** Never ask for an approval, a merge, a review, or anything else the reader already knows is theirs to do ("an approval would be great", "can you take a look", "please merge"). It reads as rude. Ask only the actual open question, or just bump the thread, and leave the next step to them.
+- **Don't state the obvious to sell it.** Drop lines that only reassure, like "tests pass" or "lint is green" on a review request. The reader sees that themselves, and saying it reads like you're trying to convince them.
+- **Say why something fails, and keep the cause accurate.** When a thing broke because someone removed it on purpose, say it was deleted or turned off, not "is gone" or "disappeared". Vague wording makes an intentional change sound like an accident.
 - **Plain words that stay accurate.** Swap jargon for the reader's term ("login key", not "SSH key"), never for a vivid but wrong image ("sold out" for "the provider had no capacity").
 - **Vary the shape.** The same sentence pattern on every line ("X. now Y. released."), "also" openers, and lists of three all read as an LLM.
 
