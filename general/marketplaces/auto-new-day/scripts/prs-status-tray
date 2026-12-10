@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Tray icon for prs-status: grey speech bubble, green when a PR has a comment you haven't opened yet.
+Opening the menu (left or right click) marks every PR seen and turns it grey.
 Menu: turn the 15 min timer on/off, run a check now, open the log, and one row per open PR
-with who commented last (click opens the PR and marks it seen).
+with who commented last (click opens the PR).
 
 PRS_STATUS_SSH="ssh <args> user@host" points it at the machine that runs the timer
 (e.g. a laptop showing titan's); unset, it reads this machine.
@@ -23,11 +24,17 @@ if not hasattr(Image, "ANTIALIAS"):
 
 import pystray
 
+try:
+    from gi.repository import GLib
+except ImportError:
+    GLib = None
+
 SSH = shlex.split(os.environ.get("PRS_STATUS_SSH", ""))
 POLL_SECONDS = 30 if SSH else 10
 COLORS = {True: (63, 185, 80), False: (139, 148, 158)}
 SEEN_FILE = os.path.expanduser("~/.cache/prs-status-tray/seen.json")
 seen = {}
+last_state = (False, "", [])
 OPENER = "open" if sys.platform == "darwin" else "xdg-open"
 
 # Resolves the state dir on the machine that owns it, so the same snippet works locally and over SSH.
@@ -102,9 +109,28 @@ def open_pr(icon, pr):
     refresh(icon)
 
 
-def mark_all_seen(icon, item):
-    mark_seen(read_state()[2])
-    refresh(icon)
+def on_menu_shown(menu, icon):
+    mark_seen(last_state[2])
+    icon.icon = make_bubble(COLORS[False])
+
+
+def on_menu_hidden(menu, icon):
+    # Rebuild after the menu closes so the NEW labels stay visible while it is open.
+    GLib.idle_add(lambda: refresh(icon, last_state) and False)
+
+
+def connect_menu_signals(icon):
+    handle = getattr(icon, "_menu_handle", None)
+    if handle is not None:
+        handle.connect("map", on_menu_shown, icon)
+        handle.connect("unmap", on_menu_hidden, icon)
+    return False
+
+
+def watch_menu(icon):
+    # pystray swaps in the new menu from a GTK idle callback, so connect after it runs.
+    if GLib is not None:
+        GLib.idle_add(connect_menu_signals, icon)
 
 
 def pr_item(pr):
@@ -156,7 +182,6 @@ def menu_items(on, prs):
     yield pystray.MenuItem("Last commenter per open PR:", None, enabled=False)
     for pr in prs:
         yield pr_item(pr)
-    yield pystray.MenuItem("Mark all as seen", mark_all_seen, enabled=any(map(is_new, prs)))
     yield pystray.Menu.SEPARATOR
     yield pystray.MenuItem("Quit", quit_app)
 
@@ -172,12 +197,15 @@ def make_bubble(rgb):
 
 
 def refresh(icon, state=None):
-    on, last_line, prs = state or read_state()
+    global last_state
+    last_state = state or read_state()
+    on, last_line, prs = last_state
     new_count = sum(map(is_new, prs))
     icon.icon = make_bubble(COLORS[new_count > 0])
     icon.title = f"prs-status-tray: {new_count} PR(s) with new comments, timer {'on' if on else 'off'}\n{last_line}"
     icon.menu = pystray.Menu(*menu_items(on, prs))
     icon.update_menu()
+    watch_menu(icon)
 
 
 def poll(icon):

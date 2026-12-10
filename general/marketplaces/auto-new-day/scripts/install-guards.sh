@@ -186,10 +186,10 @@ SUB="${1:-} ${2:-}"
 
 action=""
 case "$SUB" in
-  "pr create" | "pr update-branch") action=push ;;
+  "pr create" | "pr update-branch" | "pr edit" | "pr ready" | "pr close" | "pr reopen" | "pr lock" | "pr unlock") action=push ;;
   "pr merge") action=merge ;;
   "release create" | "release edit" | "release delete" | "release upload" | "workflow run") action=release ;;
-  "pr edit" | "pr comment" | "pr review" | "pr close" | "pr reopen" | "pr ready" | "pr lock" | "pr unlock" | "pr review-delete" \
+  "pr comment" | "pr review" | "pr review-delete" \
     | "issue create" | "issue edit" | "issue comment" | "issue close" | "issue reopen" | "issue lock" | "issue unlock" | "issue transfer") action=post ;;
   "secret set" | "secret delete" | "variable set" | "variable delete" | "workflow enable" | "workflow disable" \
     | "ruleset create" | "ruleset edit" | "ruleset delete" | "repo delete" | "repo archive" | "repo rename" | "repo edit" | "issue delete") action=admin ;;
