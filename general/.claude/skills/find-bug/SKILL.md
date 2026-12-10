@@ -12,8 +12,8 @@ description: >
   Not for a bug already visible in a diff under review (use a code review skill),
   a compile error whose answer is in the output, or "add logging so I can see X".
   "Investigate" aimed at docs or vendor behavior rather than a failure belongs to
-  `investigate`. Inside $WORK, `find-bug-work` wins: it has the real telemetry
-  sources.
+  `investigate`. A project-scope `find-bug-*` variant, if one is listed, wins
+  inside its tree: it has the real telemetry sources.
 user-invocable: true
 argument-hint: "<ticket URL, error string, or symptom description>"
 ---
@@ -22,8 +22,8 @@ argument-hint: "<ticket URL, error string, or symptom description>"
 
 Root-cause an incoming bug report using evidence, in an order that stops you from
 guessing. The method is source-agnostic: it names the *kind* of evidence to get at
-each step, not the tool. If a project-specific sibling skill exists (e.g.
-`find-bug-work`), that one owns the concrete commands and this one owns the order.
+each step, not the tool. If a project-scope `find-bug-*` variant is listed,
+that one owns the concrete commands and this one owns the order.
 
 ## Ground rules
 
@@ -199,7 +199,7 @@ overwrites, so a corrected report can get a corrected summary without cleanup.
 
 ## Composition
 
-- Project-specific sibling (e.g. `find-bug-work`) owns the concrete sources and
+- A project-scope `find-bug-*` variant, if one is listed, owns the concrete sources and
   commands; it should call this skill for the order of operations rather than
   restating it.
 - When credentials or network access are needed to reach a source, delegate to

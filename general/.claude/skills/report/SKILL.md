@@ -36,7 +36,7 @@ Round 1 already loads it (`cat "$(hunk skill path)"`). Treat that read as mandat
 - `scripts/report-path.sh --dir <TICKET>`: the item folder (`~/reports/<date>/[<status>/]<TICKET>-<slug>/`) holding `closing.md`, `report-<N>.md` and `evidence/`. `scripts/evidence.sh` saves one check into `evidence/<NN>-<name>`; `scripts/closing-hook.py` (global Stop hook in `my-settings.json`) saves each printed closing block as `closing.md` and, in dispatched windows, checks it with `scripts/check-block.py`; `scripts/open-report.sh` opens it in mdp.
 - `scripts/show-format.sh` + `references/format-example.md`: the `/report format` viewer and the closing-block example it opens. `/auto-new-day format` and `/auto-new-day-work:new-day format` run the same script.
 - `references/format-example.pdf` and `references/format-example.rendered.md`: the example rendered as it displays (PDF, and markdown for mdp), both committed as references. `show-format.sh build` rebuilds it when the example, `scripts/format-example.css` or `scripts/render-format-pdf.py` is newer; the `format-pdf-refresh.sh` PostToolUse hook runs that after any edit to those files, so never edit the PDF by hand. The work pack links it as `references/closing-format.pdf`.
-- `scripts/report-path.sh` — resolves where the written report goes (status segment in `AUTO-` sessions, `report-<N>.md` numbering, folder migration between stages). Shared with `find-bug` / `find-bug-work`. See "Written report on disk".
+- `scripts/report-path.sh` — resolves where the written report goes (status segment in `AUTO-` sessions, `report-<N>.md` numbering, folder migration between stages). Shared with `find-bug` and any project-scope `find-bug-*` variant. See "Written report on disk".
 - `references/review-guidance.md` — comment scope (what to flag, what to skip) plus tone rules and a worked example. Read at Round 3 before deciding what to apply.
 - `references/examples.md` — curated good / bad concrete Hunk notes the operator has explicitly labeled in prior sessions. Read at Round 3 alongside `review-guidance.md` so you can pattern-match on shape before applying. Also the file to update when the operator labels a note good or bad in the current session — see "Operator feedback → examples.md" below.
 - `references/hook-install.md` — the prompt + commands + settings.json target shape for Round 4. Read at Round 4 only when the state file is missing.
@@ -340,7 +340,7 @@ Report-specific values: `## Changes` lists the notes you left in Hunk (`<file>:<
 
 Hunk notes live in the TUI and the closing readout lives in chat, so once the pane closes there's nothing left to point at. Every run also writes a markdown report to disk. This matters most in an `AUTO-` dispatch session, where no human is reading chat at all and the file is the only output that survives.
 
-Resolve the path with the shared script rather than composing it by hand — `find-bug` and `find-bug-work` use the same one, so all three agree on layout:
+Resolve the path with the shared script rather than composing it by hand — `find-bug` and any project-scope `find-bug-*` variant use the same one, so they all agree on layout:
 
 ```bash
 REPORT=$("$HOME/.claude/skills/report/scripts/report-path.sh" "<TICKET>-<slug>")
@@ -371,7 +371,7 @@ Contents mirror what you already produced, so this costs one Write and no extra 
 
 ### Report-only mode — no Hunk pane
 
-This section stands alone. A caller that wants the written artifact and nothing else (`find-bug`, `find-bug-work`, any investigation write-up) runs just this: resolve the path, write the file, done. Skip Rounds 1-4, skip the `tmux split-window`, skip the closing readout.
+This section stands alone. A caller that wants the written artifact and nothing else (`find-bug` or a `find-bug-*` variant, any investigation write-up) runs just this: resolve the path, write the file, done. Skip Rounds 1-4, skip the `tmux split-window`, skip the closing readout.
 
 In report-only mode the `tmux` + `hunk` preconditions at the top of this skill do NOT apply — there's no pane to open, so neither binary is needed. There's usually no diff either, so the template's "Notes left in Hunk" section becomes whatever the caller's findings are. Callers writing an investigation report typically also drop a `summary.md` next to it; that's their call, not this skill's.
 
@@ -392,7 +392,7 @@ cat "$HOME/.claude/skills/report/scripts/hunk-pre-pr.sh"
 
 To make the hook **block** PR/MR creation until the user closes Hunk (instead of the default deny-then-retry-then-Allow), change the final `exit 0` to `exit 2`.
 
-The hook exits early (no Hunk, no deny) when the current tmux session name matches `AUTO-inreview`, `AUTO-inprogress`, or `AUTO-inreview-others` — the three sessions `auto-new-day` dispatches. Those sessions' dispatch skills (`fix-bug-work`, `impl-connector`, `newconnector`, `pr-code-review-work`) already run `/report` themselves before returning control, so re-opening Hunk on `gh pr create` is redundant. To disable the bailout, drop the `case` block at the top of the script.
+The hook exits early (no Hunk, no deny) when the current tmux session name matches `AUTO-inreview`, `AUTO-inprogress`, or `AUTO-inreview-others` — the three sessions `auto-new-day` dispatches. Those sessions' dispatch skills already run `/report` themselves before returning control, so re-opening Hunk on `gh pr create` is redundant. To disable the bailout, drop the `case` block at the top of the script.
 
 ## Agent notes visibility
 

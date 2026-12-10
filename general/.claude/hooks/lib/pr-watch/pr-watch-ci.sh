@@ -162,7 +162,7 @@ EOF
 
   echo "[ci] spawning fixer in tmux session=${TARGET_SESSION} window=${window_name} cwd=${WT_PATH}"
   if prelude_spawn_tmux_window "${TARGET_SESSION}" "${window_name}" "${WT_PATH}" \
-       "claude --dangerously-skip-permissions $(printf '%q' "$prompt")" "ci" "$window_key"; then
+       "claude --permission-mode auto $(prelude_work_add_dir_flag "$REPO_DIR") $(printf '%q' "$prompt")" "ci" "$window_key"; then
     echo "[ci] fixer launched"
   fi
 }

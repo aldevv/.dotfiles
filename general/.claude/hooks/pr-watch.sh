@@ -66,7 +66,7 @@ echo "PWD: $(pwd)"
 # shellcheck source=lib/pr-watch/pr-watch-comments.sh
 . "$HOME/.claude/hooks/lib/pr-watch/pr-watch-comments.sh"
 
-prelude_dedup_event "pr-watch" || exit 0
+prelude_dedup_event "pr-watch" || { rm -f "$LOG"; exit 0; }
 prelude_should_proceed || exit 0
 
 prelude_resolve_repo_dir

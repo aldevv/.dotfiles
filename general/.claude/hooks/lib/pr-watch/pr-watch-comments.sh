@@ -195,7 +195,7 @@ log: $LOG" \
     return 0
   fi
 
-  comment_hash=$(printf '%s' "$review_body" | sha256sum 2>/dev/null | cut -c1-8)
+  comment_hash=$(printf '%s' "$review_body" | prelude_sha256 2>/dev/null | cut -c1-8)
   comment_hash=${comment_hash:-nohash}
   window_key="AUTO-COMMENT-FIX#${WIN_SHA}-${comment_hash}-${REPO_BASENAME}"
   window_name="AUTO-COMMENT-FIX#${WIN_LABEL}"
@@ -258,7 +258,7 @@ EOF
 
   echo "[comments] spawning fixer in tmux session=${TARGET_SESSION} window=${window_name} cwd=${WT_PATH}"
   if prelude_spawn_tmux_window "${TARGET_SESSION}" "${window_name}" "${WT_PATH}" \
-       "claude --dangerously-skip-permissions $(printf '%q' "$prompt")" "comments" "$window_key"; then
+       "claude --permission-mode auto $(prelude_work_add_dir_flag "$REPO_DIR") $(printf '%q' "$prompt")" "comments" "$window_key"; then
     tmux set-window-option -t "$SPAWNED_WINDOW_ID" monitor-bell on 2>/dev/null || true
     echo "[comments] fixer launched, monitor-bell enabled"
   fi

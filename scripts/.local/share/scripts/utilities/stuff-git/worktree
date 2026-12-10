@@ -133,6 +133,25 @@ __wt_run() (
       [ -L "$target/$name" ] && continue
       ln -s "$main_root/$name" "$target/$name"
     done
+    # A branch that tracks some of .claude/ (e.g. shared skills) blocks the whole-dir
+    # link above, so link the untracked operator pieces one by one.
+    for name in .claude/lazy .claude/settings.local.json; do
+      [ -e "$main_root/$name" ] || continue
+      [ -e "$target/$name" ] || [ -L "$target/$name" ] && continue
+      mkdir -p "$(dirname "$target/$name")"
+      ln -s "$main_root/$name" "$target/$name"
+    done
+    # Path-scoped rules don't load through a symlink that points outside the
+    # worktree, so rules are copied, and refreshed when the main copy is newer.
+    local dest
+    [ -d "$main_root/.claude/rules" ] || return 0
+    find "$main_root/.claude/rules" -maxdepth 1 -name '*.md' -type f | while read -r name; do
+      dest="$target/.claude/rules/$(basename "$name")"
+      [ -L "$dest" ] && rm -f "$dest"
+      [ -e "$dest" ] && ! [ "$name" -nt "$dest" ] && continue
+      mkdir -p "$target/.claude/rules"
+      cp -p "$name" "$dest"
+    done
   }
 
   # Recency key for a worktree dir: max(mtime, birth time) in epoch seconds.

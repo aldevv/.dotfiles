@@ -2,16 +2,16 @@
   "permissions": {
     "allow": [
       "Bash(systemctl:*)",
-      "Bash(sudo apt install:*)",
-      "Bash(sudo systemctl stop:*)",
-      "Bash(sudo systemctl disable:*)",
-      "Bash(sudo rm:*)",
-      "Bash(sudo systemctl:*)",
       "Bash(ln:*)",
       "Bash(cat:*)"
     ],
-    "deny": [],
+    "deny": [
+      "Read(**/.envrc)"
+    ],
     "ask": [
+      "Bash(glab api *notes*)",
+      "Bash(gh api *reviews*)",
+      "Bash(gh api *comments*)",
       "Bash(gh pr comment *)",
       "Bash(gh pr review *)",
       "Bash(gh pr merge *)",
@@ -45,7 +45,8 @@
           {
             "type": "command",
             "command": "$HOME/.claude/hooks/vendor-guard.sh",
-            "timeout": 5
+            "timeout": 5,
+            "onFailure": "block"
           }
         ]
       },
@@ -70,11 +71,12 @@
           {
             "type": "command",
             "command": "$HOME/.claude/hooks/attribution-guard.sh",
-            "timeout": 5
+            "timeout": 5,
+            "onFailure": "block"
           },
           {
             "type": "command",
-            "command": "$HOME/.claude/hooks/hunk-pre-pr.sh",
+            "command": "$HOME/.claude/skills/report/scripts/hunk-pre-pr.sh",
             "timeout": 30
           }
         ]
@@ -85,7 +87,8 @@
           {
             "type": "command",
             "command": "$HOME/.claude/hooks/slack-write-block.sh",
-            "timeout": 5
+            "timeout": 5,
+            "onFailure": "block"
           }
         ]
       },
@@ -190,6 +193,16 @@
       }
     ],
     "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/lazy-compact-restore.sh",
+            "timeout": 5
+          }
+        ]
+      },
       {
         "hooks": [
           {
