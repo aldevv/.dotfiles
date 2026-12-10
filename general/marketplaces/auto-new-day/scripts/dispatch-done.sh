@@ -85,7 +85,7 @@ while [ $# -gt 0 ]; do
 done
 
 # Resolve the date dir: --date wins; else $AUTO_NEW_DAY_DATE_DIR; else today.
-SCRIPTS_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPTS_DIR="$(CDPATH= cd "$(dirname "$0")" && pwd)"
 STATE_DIR="${AUTO_NEW_DAY_STATE_DIR:-$HOME/.local/state/auto-new-day}"
 if [ -n "$DATE_PHRASE" ]; then
   if RESOLVED=$("$SCRIPTS_DIR/resolve-date.sh" $DATE_PHRASE 2>/dev/null); then

@@ -13,7 +13,7 @@
 # of a domain pack).
 
 set -u
-ROOT="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
+ROOT="${1:-$(CDPATH= cd "$(dirname "$0")/.." && pwd)}"
 
 # Unambiguous work/domain identifiers. Deliberately NOT the bare word
 # "connector" (too generic); only terms that could not appear in a

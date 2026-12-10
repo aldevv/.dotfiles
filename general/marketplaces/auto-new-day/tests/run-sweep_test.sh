@@ -66,7 +66,7 @@ run_case() {
 status_is() { jq -e "$1" "$CASE_DIR/status.json" >/dev/null 2>&1; }
 report_has() { grep -q "$1" "$CASE_DIR/state/dates/$DATE-report.md" 2>/dev/null; }
 resumed() { wait_for 10 grep -q "^RESUME 11111111-2222-3333-4444-$1" "$CASE_DIR/claude.log"; }
-pane_runs() { [ "$(tmux display-message -p -t "fixtest-sweep-$1" '#{pane_current_command}' 2>/dev/null)" = "$2" ]; }
+pane_runs() { ps -t "$(tmux display-message -p -t "fixtest-sweep-$1" '#{pane_tty}')" -o args= | grep -q -- "$2"; }
 notified() { grep -q "$1" "$CASE_DIR/notify.log" 2>/dev/null; }
 not_notified() { [ ! -s "$CASE_DIR/notify.log" ]; }
 
@@ -74,11 +74,12 @@ echo "case: ok"
 run_case ok ok
 check "status ok" status_is '.ok == true'
 check "jsonl written" grep -q '"type":"result"' "$CASE_DIR/state/dates/$DATE/sweep.jsonl"
+check "sweep env exported" grep -q ENV_OK "$CASE_DIR/claude.log"
 check "caps from profile" grep -q -- '--max-turns 7 --max-budget-usd 1' "$CASE_DIR/claude.log"
 check "pre-sweep warning in report" report_has 'fixture warning'
 check "no notification" not_notified
 check "resumed same session" resumed ok
-check "pane runs the resume" pane_runs ok claude
+check "pane runs the resume" pane_runs ok "claude --dangerously-skip-permissions --resume 11111111-2222-3333-4444-ok"
 
 echo "case: fail"
 run_case fail fail
@@ -87,7 +88,7 @@ check "report warns" report_has 'sweep FAILED: claude exited 1'
 check "report names last tool" report_has 'last tool: Bash'
 check "notified" notified 'sweep failed'
 check "resumed same session" resumed fail
-check "pane runs the resume" pane_runs fail claude
+check "pane runs the resume" pane_runs fail "claude --dangerously-skip-permissions --resume 11111111-2222-3333-4444-fail"
 
 echo "case: hang (idle watchdog)"
 run_case hang hang
@@ -113,7 +114,7 @@ run_case preflight ok AUTO_NEW_DAY_PROFILE=/nonexistent/profile.json
 check "status preflight" status_is '.reason | test("preflight: profile not readable")'
 check "claude never ran" test ! -e "$CASE_DIR/claude.log"
 check "notified" notified 'preflight'
-check "pane stays open in a shell" pane_runs preflight sh
+check "pane stays open in a shell" pane_runs preflight "^/bin/sh -l"
 
 echo "case: lock held"
 mkdir -p "$SCRATCH/locked/state"
@@ -126,6 +127,7 @@ check "claude never ran" test ! -e "$CASE_DIR/claude.log"
 kill "$holder" 2>/dev/null
 
 echo "case: launcher (no display, waits for the sweep)"
+tmux kill-server 2>/dev/null
 L="$SCRATCH/launcher"
 mkdir -p "$L/state" "$L/cache" "$L/claude-config"
 (
@@ -140,6 +142,7 @@ mkdir -p "$L/state" "$L/cache" "$L/claude-config"
   echo $? >"$L/rc"
 )
 check "launcher exit 0" grep -qx 0 "$L/rc"
+grep -qx 0 "$L/rc" || sed 's/^/    /' "$L/launcher.out"
 check "launcher logged attach hint" grep -q 'tmux attach -t fixtest-sweep-launcher' "$L/launcher.out"
 check "slash command reached claude" grep -q -- '-p /fake:new-day --session-id' "$L/claude.log"
 check "launcher session resumed" wait_for 10 grep -q '^RESUME ' "$L/claude.log"

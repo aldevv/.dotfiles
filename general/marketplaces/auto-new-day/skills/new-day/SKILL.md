@@ -1,7 +1,7 @@
 ---
 name: new-day
 description: Morning triage engine. Discovers the work assigned to you on GitHub (issues + PRs across a configured repo list), classifies each item into four buckets, and fans the actionable ones out to tmux windows where a child claude does the work, commits locally, and NEVER pushes or opens a PR. You read the results later. Buckets, approvers, repos, and the dispatched skill all come from a dispatch profile (no domain knowledge is hardcoded). Triggers on "/auto-new-day", "run my morning triage", "check my in-review PRs", "check my assigned issues", "any new comments on my PRs", "did anyone approve my PRs", "do my morning reviews". Do NOT trigger for a single named PR (use a direct review), or to pick from a team backlog. This is the generic engine; a domain pack (e.g. a private pack layered on top) can supply its own profile + skills on top.
-argument-hint: '[format [less|nvim|pdf] | <date> | --date <date> | --resume | --show [<date>] | --reset <ITEM> | --dry-run | --force | --fast]'
+argument-hint: '[format [pdf|nvim|less] | <date> | --date <date> | --resume | --show [<date>] | --reset <ITEM> | --dry-run | --force | --fast]'
 ---
 
 # auto-new-day (engine)
@@ -34,8 +34,11 @@ Profile fields:
 - `buckets` — prose classification rules for `inreview` / `inprogress` / `inreview-others` / `ready-to-merge`. The engine reads these as the definition of each bucket.
 - `bucket_skills` — `{ bucket -> slash-command }` the engine dispatches per bucket. Default: `/auto-new-day:impl` for all dispatched buckets. `ready-to-merge` has none by default (plain shell / auto-merge); set `bucket_skills["ready-to-merge"]` to a skill (e.g. `/my-prs`) to instead open ONE claude session running that skill for all approved PRs (skill mode, Step 7d). A value may also be a label-routing map (see "bucket_skills map form" under the Linear backend).
 - `review_chain` — extra skills a review window runs before the main review skill (generic `[]`).
-- `approvers` — GitHub logins whose APPROVED review moves a PR to `ready-to-merge` and clears it from the teammate-review candidate set.
-- `caps` — `{ review_prs_per_sweep }` (default 5).
+- `approvers` — GitHub logins whose APPROVED review moves a PR to `ready-to-merge` and clears it from the teammate-review candidate set. `$STATE_DIR/approvers.json` (`{approvers, source, team, resolvedAt}`, written by a pre-sweep hook) overrides it when `resolvedAt` is today; everywhere below, `approvers[]` means that resolved list.
+- `caps` — `{ review_prs_per_sweep }` (default 5) plus the headless sweep's `sweep_max_turns`, `sweep_max_budget_usd`, `sweep_timeout_min`, `sweep_idle_min` (read by `run-sweep.sh`).
+- `priority_repos` — repos whose review requests rank first in `rank-reviews.sh`.
+- `bucket_models` — optional `{ bucket -> model }` for window claude sessions (`tmux-dispatch.sh` uses the session's bucket; `rtm-window.sh` uses `status`, `followup`, `ready-to-merge`).
+- `session_context_files` / `session_context_files_by_bucket` — files the SessionStart hook injects into dispatched windows, per bucket when the map is present.
 - `guards` — `{ push, pr_create, pr_comment, merge }`, all `"blocked"` by default. Drives which guard machinery each bucket gets. `merge` also accepts `"auto-on-clean-approval"`: Step 7d then auto-merges an approved PR that passes the clean-approval check instead of parking a shell (see Step 7d). Absent or `"blocked"` keeps the never-merge default.
 - `followup_change_categories` — optional list of domain-specific change categories the followup body checks first (e.g. "New resource types"). Absent = only the generic categories.
 
@@ -46,7 +49,12 @@ export AUTO_NEW_DAY_SCRIPTS_DIR="${CLAUDE_PLUGIN_ROOT}/scripts"
 export AUTO_NEW_DAY_STATE_DIR="${AUTO_NEW_DAY_STATE_DIR:-<profile.state_dir, ~-expanded, else $HOME/.local/state/auto-new-day>}"
 # from the resolved profile JSON:
 export AUTO_NEW_DAY_WORKING_ROOT="<profile.working_root>"
-export AUTO_NEW_DAY_APPROVERS="<profile.approvers, space-joined>"          # e.g. "alice bob carol"
+# a pre-sweep hook may resolve approvers fresh: use them when written today
+if jq -e --arg d "$(date +%F)" '(.resolvedAt // "") | startswith($d)' "$AUTO_NEW_DAY_STATE_DIR/approvers.json" >/dev/null 2>&1; then
+  export AUTO_NEW_DAY_APPROVERS="$(jq -r '.approvers | join(" ")' "$AUTO_NEW_DAY_STATE_DIR/approvers.json")"
+else
+  export AUTO_NEW_DAY_APPROVERS="<profile.approvers, space-joined>"        # e.g. "alice bob carol"
+fi
 export AUTO_NEW_DAY_APPROVERS_NAME_RE="<profile.approvers_name_re or empty>"
 export AUTO_NEW_DAY_MAX_PR_AGE_DAYS="<profile.discovery.max_pr_age_days or 0>"  # 0 = no age cap
 export AUTO_NEW_DAY_POST_MERGE_DAYS="<profile.discovery.post_merge_days or 3>"  # Step 4b window
@@ -56,6 +64,10 @@ STATE_DIR="$AUTO_NEW_DAY_STATE_DIR"
 ```
 
 Every `dates/`, `done/`, `markers/`, `guards/`, `weekly/`, and `state.json` path derives from `$STATE_DIR`. `triage.sh`, `reset-ticket.sh`, and `snapshot-inrepo.sh` read `AUTO_NEW_DAY_WORKING_ROOT` + `AUTO_NEW_DAY_APPROVERS` (`triage.sh` also reads `AUTO_NEW_DAY_MAX_PR_AGE_DAYS`); the launcher reads `AUTO_NEW_DAY_SLASH` / `AUTO_NEW_DAY_TZ`.
+
+## Headless run
+
+The timer runs the sweep headless: `scripts/run-sweep.sh` calls `claude -p` with turn and budget caps (`caps.sweep_max_turns`, `caps.sweep_max_budget_usd`), a timeout and an idle watchdog, then resumes the session interactively in the same pane. Before claude starts it already ran preflight, `state.sh migrate`, `legacy-cleanup.sh`, `prune-state.sh` and the pre-sweep hooks; do not repeat them. Two musts: write `dates/<DATE>-report.md` before you finish (run-sweep reports a missing file as a failed sweep), and make your final message the Step 6 report. If turns or budget run low, skip the remaining dispatches and write the report, listing what was skipped under `warnings:`.
 
 ## CRITICAL: the sweep itself NEVER blocks on a question
 
@@ -71,6 +83,8 @@ FORBIDDEN, no exceptions, no profile flag, no domain-pack override:
 - **NEVER change status by default.** With no `todo_fallback` opt-in, NEVER promote a `Todo` / `Backlog` / any non-started ticket into a started status. No backlog-fill, no "keep the sweep busy" promotion. An empty in-progress bucket dispatches nothing.
 
 **Single exception — `discovery.todo_fallback` (opt-in, Linear backend only).** When the active profile sets `discovery.todo_fallback: "top-one"` AND the In-Progress bucket is genuinely empty after discovery, the sweep MAY promote exactly ONE `Todo` ticket already assigned to the operator into `In Progress` and dispatch it (see Step 2b). Every limit is mandatory: (a) In-Progress must be empty, never alongside existing in-progress work; (b) exactly one ticket, the highest-priority `Todo` that is NOT blocked by an unmerged ticket (a `blockedBy` relation pointing at a ticket that is not yet Done/merged disqualifies it), tie-break most-recently-updated `updatedAt`; (c) `Todo` only, never `Backlog` / `Triage` / any other status; (d) already assigned to the operator, the reassign ban above still holds and the sweep never sets `assignee`; (e) team-scoped to `discovery.team`. Absent the flag, the default (dispatch nothing) holds for every backend.
+
+Scope: these bans bind the sweep and every window it dispatches, acting on their own. A command the operator types in a window (for example `merge it` in the ready-to-merge window, whose skill may then move or reassign the ticket as part of its merge handoff) is the operator acting, not the sweep; the gate hook still holds it until that typed approval.
 
 The sweep discovers work already assigned to the operator; it never assigns. Aside from the `todo_fallback` promotion above (one `save_issue` status change, within limits (a)-(e)), the only ticket-tracker writes the sweep makes are `list_diffs`/`list_comments` reads plus the Step 7d approved-PR archive bookkeeping in the sweep's own `state.json`/`done/` (never the tracker). Any OTHER `save_issue` / status-change / assignee-change call anywhere in the sweep is a bug.
 
@@ -88,9 +102,9 @@ Mechanical guards (installed before the child starts, via `install-guards.sh`):
 - `git config --local remote.origin.pushurl 'no-push://auto-new-day-blocks-this'` in ALL dispatched sessions.
 - `core.hooksPath` → a shared per-profile hooks dir with a `pre-push` that exits 1.
 - a `gh` write-shim on `$PATH` in the own-work sessions only, rejecting every write subcommand and write `gh api`.
-- `AUTO_NEW_DAY_APPROVED=1` is the documented per-call override (stderr audit line); the operator uses it to authorize a specific push/post. Absent that, default-deny holds.
-- Inside a dispatched window the override alone does not lift `git push` or `gh pr create`: the guard also needs `$AUTO_NEW_DAY_DATE_DIR/dispatch/<TICKET>.checklist.json` for the exact commit with every item passing (or `operator_approved` set). Contract in `scripts/install-guards.sh`.
-- Plugin hooks (`hooks/hooks.json`), dispatched windows only: a Stop hook blocks a turn that ends by asking the operator to decide while the turn came from a slash-command prompt; a SessionStart hook injects the active profile's `session_context_files` (split into chunks under the hook-output size cap).
+- Approval comes only from the operator's typed words. A PreToolUse gate (`gates.json` + `scripts/gate-hook.py`, plus the shims) holds push, PR create, merge, release, posts and ticket writes in every AUTO window. When the operator types the action in that window (`push it`, `merge it`, `approve post`), a UserPromptSubmit hook writes a 30-minute token for that session. Nothing the model does counts: no env var (`AUTO_NEW_DAY_APPROVED` is ignored in AUTO windows), no file write.
+- `git push` / `gh pr create` in a dispatched window also need `$AUTO_NEW_DAY_DATE_DIR/dispatch/<TICKET>.checklist.json` passing for the exact commit. Contract in `scripts/install-guards.sh`.
+- Plugin hooks (`hooks/hooks.json`), dispatched windows only: a Stop hook blocks a turn that ends by asking the operator to decide while the turn came from a slash-command prompt, and appends the question to `<ITEM>.blocked.md` so it shows in the outcomes; a SessionStart hook injects the profile's `session_context_files_by_bucket[$AUTO_NEW_DAY_BUCKET]` (or the flat `session_context_files` when the profile has no per-bucket map), split into chunks under the hook-output size cap.
 
 These catch an honest-but-forgetful child, not an adversarial one (inline `--no-verify`, absolute `/usr/bin/gh`, etc. are known, accepted escape hatches). The contract is defence-in-depth, not a sandbox.
 
@@ -102,14 +116,14 @@ Every dispatched window runs `bucket_skills[<bucket>]` from the profile. The gen
 
 Alongside profile + path resolution, parse the argument tail once and cache booleans:
 
-- `format [less|nvim|pdf]`: show the closing-block format every dispatched window prints, then stop. Run `"$HOME/.claude/skills/report/scripts/show-format.sh" [less|nvim|pdf]` (`pdf` / `--pdf` or a PDF request renders it as a PDF instead; opens the report skill's `references/format-example.md` in a pane to the right; nvim when installed, else less). No profile, no discovery, no state. Check this before anything else, including profile resolution.
+- `format [pdf|nvim|less]`: show the closing-block format every dispatched window prints, then stop. Run `"$HOME/.claude/skills/report/scripts/show-format.sh" [pdf|nvim|less]` (same viewer as `/report format`: mdp by default; `pdf` / `--pdf` or a PDF request opens the PDF only, no mdp; `nvim`/`less` show the raw example in a pane). No profile, no discovery, no state. Check this before anything else, including profile resolution.
 
 - `--dry-run` / `-n` (or `AUTO_NEW_DAY_DRY_RUN=1`): discovery runs (read-only), the per-day create.md is written with a `-dryrun` infix, but NO tmux spawn, NO side-effect files, NO state writes. Safe to repeat.
 - `--force` / `-f`: bypass the marker dedupe check so items re-dispatch even if a marker says they were handled. In-review items a prior sweep already worked are forwarded to the child as `--recheck` (light pass on new feedback only); every other item gets `--force` (full redo, resume fast-path bypassed).
 - `--fast`: children run their normal parallel-subagent fan-outs. Default (no `--fast`) injects `--no-subagents` + `NO_SUBAGENTS=1` so unattended runs cost one pass of tokens, not N.
 - `--date <date>` or a bare date phrase (`today`, `yesterday`, `june 16`, `2026-06-16`): replay a saved day's plan from `dates/<DATE>-create.md`, re-spawning any windows not already running. No discovery, no `gh`. Resolve with `${SCRIPTS}/resolve-date.sh`.
 - `--resume`: restore-after-reboot shortcut. Resolve the newest saved plan with `${SCRIPTS}/resolve-resume-date.sh` (it prints the latest `dates/<DATE>-create.md` date, ignoring dry-run copies), then run the `--date <that>` replay path exactly. Use it when a reboot killed the tmux sessions and you don't want to look up which day the last sweep was. If the helper exits non-zero (no saved plan), print its one-line message and stop; no discovery. Only the dispatched worker windows come back this way (they live in create.md); `AUTO-followup` / `AUTO-ready-to-merge` windows are rebuilt by the next real sweep, not by resume.
-- `--show [<date>]`: read-only. Print that day's persisted report plus a per-window outcome overlay (done / blocked / in-flight / lost read from `dates/<DATE>/dispatch/`). No spawn, no state writes.
+- `--show [<date>]`: print that day's persisted report, then refresh and print the outcomes table: `${SCRIPTS}/day-status.sh --date-dir "$STATE_DIR/dates/<DATE>"` writes `dates/<DATE>-outcomes.md` (done / blocked / failed / in-flight / stalled / lost / status per item); `cat` it. That file is the only write. No spawn, no other state writes.
 - `--reset <ITEM>`: shell out to `${SCRIPTS}/reset-ticket.sh <ITEM>` to wipe every dedupe artifact for one item, then exit (no sweep).
 
 Mutual exclusion: `--date` / `--resume` / `--show` / `--reset` are mutually exclusive with each other; `--dry-run` and `--force` compose with `--date` / `--resume`. Bail with a one-line `ERROR:` on an illegal combination.
@@ -157,6 +171,8 @@ Snapshot prior in-repo artifacts with `${SCRIPTS}/snapshot-inrepo.sh --to "$DATE
 
 ## Step 2. Discover your assigned work (GitHub)
 
+Start with `${SCRIPTS}/discover.sh --date-dir "$DATE_DIR" [--owner <org>]... --details` (also in dry-run; it only reads). It writes `discovery/me.json`, `my-prs.json`, `review-requested.json`, `pr/<owner>-<repo>-<n>.json` and `errors.log` under the date dir. Read those files instead of composing the same `gh` calls; its exit 3 (identity call failed) is the terminal first-call failure from the error contract. With the Linear backend, also dump each MCP list result you use to `$DATE_DIR/discovery/linear/<name>.json`, so the scripts below read files, not chat.
+
 Over `discovery.repos` (or every repo matched under `working_root`):
 
 - **Assigned issues** (drive `inprogress`): `gh issue list --repo <r> --assignee "<assignee>" --state <issue_states> --json number,title,url,labels,updatedAt`.
@@ -168,13 +184,13 @@ On the GitHub backend there is no "promote a Todo into In Progress" fallback: a 
 
 ## Step 2c. Teammate PRs needing your review (`inreview-others`)
 
-`gh search prs --review-requested @me --state open` (or per-repo `gh pr list --search "review-requested:@me"`). For each: skip if already approved by an `approvers[]` login; skip self-authored; skip if you already engaged (submitted a review / comment / inline reply) AND nothing newer has landed since (compute `myLatestActivityAt` from `gh pr view --json reviews,comments` + inline `gh api .../comments`, compare against the latest commit + others' comments). Sort by `updatedAt` desc, cap at `caps.review_prs_per_sweep`.
+`gh search prs --review-requested @me --state open` (or per-repo `gh pr list --search "review-requested:@me"`). For each: skip if already approved by an `approvers[]` login; skip self-authored; skip if you already engaged (submitted a review / comment / inline reply) AND nothing newer has landed since (compute `myLatestActivityAt` from `gh pr view --json reviews,comments` + inline `gh api .../comments`, compare against the latest commit + others' comments). Then rank and cap with a script, not by hand: write the survivors as a JSON array of `{url, repo, createdAt, updatedAt, reRequested, mentioned, reviewedByMe}` and run `${SCRIPTS}/rank-reviews.sh --profile <profile> <file>`. It orders by `priority_repos`, re-request or mention, age, then recency, keeps one slot for the oldest unreviewed PR, and caps at `caps.review_prs_per_sweep`. Dispatch `.selected`; list `.backlog` in the report as one line each with its `why`.
 
 ## Step 3. Resolve PR state for each own item
 
 Run this for EVERY open PR linked to the item, not just the newest one: a ticket often has a companion PR in another repo (a config, fixture, or registry PR) whose state matters as much as the main one. A signal on any linked PR makes the item actionable; one worker covers all of them, and the dispatch payload lists every linked PR URL (main as `prUrl`, the rest as `extraPrUrls`).
 
-**Resolve the PR set live on every sweep, for every own item, then union it with `${SCRIPTS}/linked-prs.sh <ITEM>`.** Never take it from `state.json` `prUrl`/`extraPrUrls`, a prior create.md, or a prior report: a companion PR opened after the last sweep is missing from all of them. `linked-prs.sh` lists your open PRs, across every repo, whose title or branch names the item key, which also catches PRs the ticket source never linked. A PR that either source finds counts. Every PR in the set gets its own row in the Step 6 report, and the full set goes back into `state.json`.
+**Resolve the PR set live on every sweep, for every own item, then union it with `${SCRIPTS}/linked-prs.sh <ITEM>`.** Never take it from `state.json` `prUrl`/`extraPrUrls`, a prior create.md, or a prior report: a companion PR opened after the last sweep is missing from all of them. `linked-prs.sh` lists your open PRs, across every repo, whose title or branch names the item key, which also catches PRs the ticket source never linked. A PR that either source finds counts. Then run `${SCRIPTS}/pr-union.sh --search "$DATE_DIR/discovery/my-prs.json" --known <urls.json> --state "$STATE_DIR/state.json"` (`<urls.json>` = the ticket-source and `linked-prs.sh` URLs as a JSON array): every known URL the search missed is checked live with `gh pr view`, so search-index lag never reads as "no PR". Use its `.prs`; report `.recovered` and `.unresolved` under `warnings:`, and treat `.closed` as closed or merged. Every PR in the set gets its own row in the Step 6 report, and the full set goes back into `state.json`.
 
 `gh pr view <url> --json reviews,author,number,headRefName,headRefOid,baseRefName,updatedAt,statusCheckRollup`. Determine:
 
@@ -214,8 +230,8 @@ When the active profile sets `ticket_source: "linear"` (a domain pack profile), 
 - **Step 2b (empty in-progress).** If zero in-progress tickets survive:
   - **Default (no `discovery.todo_fallback`).** Dispatch nothing to `inprogress`. Do NOT promote a `Todo`/`Backlog` ticket and do NOT `save_issue`/assign, that is forbidden (see "CRITICAL: the sweep NEVER (re)assigns; Todo → In-Progress only via profile opt-in"). A genuinely empty in-progress morning is a valid outcome; report it and move on.
   - **`discovery.todo_fallback: "top-one"`.** Promote exactly ONE `Todo` ticket into `In Progress`, then classify + dispatch it like any in-progress item. Steps: (1) `list_issues` with `team` + `assignee=me.id` + status `Todo` (the `unstarted` status), paginate to `hasNextPage == false`, and re-verify `assignee.id == me.id` per result (drop mismatches); (2) if none, dispatch nothing and report; (2b) **drop any `Todo` blocked by an unmerged ticket.** For each candidate, `get_issue` with `includeRelations: true` and read `relations.blockedBy`; a candidate is disqualified if ANY `blockedBy` ticket is not yet resolved (its status is not a `completed`/Done type AND, when it has a linked PR, that PR is not merged). An empty `blockedBy` passes. If every candidate is blocked, dispatch nothing and report (do NOT promote a blocked ticket just because it is highest priority); (3) else, among the surviving unblocked candidates, pick the single highest-priority ticket, where Linear `priority.value` orders Urgent(1) > High(2) > Medium(3) > Low(4) > No-priority(0) (so rank by `value == 0 ? 5 : value`, ascending), tie-break by newest `updatedAt`; (4) `save_issue` to set its status to the team's `In Progress` status id, then **re-read the issue and confirm the status actually changed** (a `save_issue` success line is not proof, per the connector-write caveat); (5) compute its `workflow` from labels and dispatch through the normal `inprogress` path (`bucket_skills.inprogress` label routing) exactly as if it had been discovered in progress. Never promote more than one; never touch `Backlog`/`Triage`; never set `assignee`. Record the promotion in the Step 6 report with a `⚠️` (the sweep changed tracker state) and note the ticket + why (In-Progress was empty).
-- **Step 2c (teammate PRs).** `list_issues` team + in-review statuses, filter `assignee.id != me.id` (drop bot assignees), resolve each linked PR via `list_diffs`, then the same `gh pr view` approval/engagement checks and `caps.review_prs_per_sweep` cap as the GitHub backend.
-- **Step 3 (PR resolve).** Per ticket, a fresh `list_diffs` with `query=<ticket id>` (or the ticket's GitHub attachments) on every sweep, unioned with `${SCRIPTS}/linked-prs.sh <ticket id>` → EVERY open PR linked to it (+ head branch + repo dir each), never only the most recent and never the URLs already in `state.json`. Approval, changes-requested, foreign-commits, and bot-thread detection all use `gh` exactly as the GitHub backend.
+- **Step 2c (teammate PRs).** `list_issues` team + in-review statuses, filter `assignee.id != me.id` (drop bot assignees), resolve each linked PR via `list_diffs`, then the same `gh pr view` approval/engagement checks and the same `rank-reviews.sh` ranking and cap as the GitHub backend.
+- **Step 3 (PR resolve).** Per ticket, a fresh `list_diffs` with `query=<ticket id>` (or the ticket's GitHub attachments) on every sweep, unioned with `${SCRIPTS}/linked-prs.sh <ticket id>` → EVERY open PR linked to it (+ head branch + repo dir each), never only the most recent and never the URLs already in `state.json` taken on trust (`pr-union.sh` re-checks those live, as in the GitHub backend). For every in-progress ticket, also write its `get_issue` `includeRelations: true` result to `$DATE_DIR/discovery/linear/<ticket id>.relations.json` in `triage.sh --relations` shape (`{blockedBy: [{key, statusType, prs: [{url, state}]}], parent: {key, prs}}`). Approval, changes-requested, foreign-commits, and bot-thread detection all use `gh` exactly as the GitHub backend.
 - **Step 4 (new activity).** Merge Linear comments (`list_comments`, newer than `lastCheckedAt`) with the PR conversation + inline review comments. `isSelf` matches the operator's gh logins (PR) / email (Linear).
 - **Step 5 (classify + workflow).** Same five labels. For `unstarted-impl` / `unverified-pr`, compute a `workflow` from the ticket's Linear labels to pick which inprogress skill to dispatch, honoring the `bucket_skills.inprogress` map (below). `triage.sh` receives `--linear-status` / `--linear-assignee` / `--me-linear` so its ticket-left-status and reassigned discard cases fire on Linear state.
 
@@ -223,7 +239,7 @@ When the active profile sets `ticket_source: "linear"` (a domain pack profile), 
 
 ## Step 6. Report
 
-A single markdown doc printed to the sweep pane AND written to `dates/<TARGET_DATE>-report.md`. The operator reads it first thing in the morning, so keep it short and to the point: tables wherever possible, a few words per cell, no prose paragraphs, omit empty sections. One table per section, grouped by where work was dispatched (dispatched sections first, then approved and quiet), with columns `item | PR | state | next step | window`: `state` carries the `⚠️` flags and `window` is the `AUTO-<session>:<window>` to attach. No em-dashes or double-hyphens. `⚠️` / `⚠️⚠️` is the warning ladder for best-guess judgment calls. A `warnings:` tail block lists any skipped `gh` calls.
+A single markdown doc printed to the sweep pane AND written to `dates/<TARGET_DATE>-report.md`. The operator reads it first thing in the morning, so keep it short and to the point: tables wherever possible, a few words per cell, no prose paragraphs, omit empty sections. One table per section, grouped by where work was dispatched (dispatched sections first, then approved and quiet), with columns `item | PR | state | next step | window`: `state` carries the `⚠️` flags and `window` is the `AUTO-<session>:<window>` to attach. No em-dashes or double-hyphens. `⚠️` / `⚠️⚠️` is the warning ladder for best-guess judgment calls. A `warnings:` tail block lists any skipped `gh` calls. When `$STATE_DIR/needs-creds.json` exists (`{<name>: {tickets, missing, requestedAt}}`, written by workers that found credentials missing), add a `## Needs credentials` table (`name | tickets | missing | since`), one row per entry. List only; the sweep opens no credentials window.
 
 ## Step 6.7. Same-repo worktree isolation
 
@@ -233,7 +249,7 @@ After all three dispatch lists are built and marker-filtered, before any spawn, 
 
 The three dispatched buckets share one shape (per-window build → side-effect files → append to create.md → spawn):
 
-1. **Build the window list.** For each item, run `${SCRIPTS}/triage.sh` (dispatch / resume / skip / discard). It checks the marker (skip if fresh, unless `--force`), runs `marker.sh is-abandoned` for crash recovery, and searches prior dates for a resume manifest. Drop discarded items with a one-line note.
+1. **Build the window list.** For each item, run `${SCRIPTS}/triage.sh` (dispatch / resume / skip / discard). It checks the marker (skip if fresh, unless `--force`), runs `marker.sh is-abandoned` for crash recovery, and searches prior dates for a resume manifest. Drop discarded items with a one-line note. For `inprogress` items pass `--relations "$DATE_DIR/discovery/linear/<ITEM>.relations.json"` (when written) and `--updated-at <ticket updatedAt>` (a fallback marker older than the ticket's last update is ignored). `defer blocked-by <KEY>` is final: no worker, no follow-up window, one report row (`deferred: blocked by <KEY>`). Act on the reason code triage prints; do not override it by judgment (only `--force` changes the outcome).
 
    **Own in-review PRs always get a window in `AUTO-inreview`, never in `AUTO-followup`.** An actionable PR that triages `dispatch` gets the worker child (items 2-4). **An in-review PR that a prior sweep already worked (triage `skip`/`resume`, or any earlier marker or `<ITEM>.done.json`) that still gets a worker (new feedback since, or the operator asks) is invoked with `--recheck`, not `--force`.** That tells the worker it already ran once: it checks whether the feedback that came in since that run is already fixed, and only fixes what isn't, with no full re-investigation. Use `--force` only when the operator explicitly wants a full redo. Every other own open PR that is not cleanly approved (quiet, or triaged `skip`/`resume`) gets an **in-review status window** instead:
    - **Page shape (both the in-review and the follow-up body file, `<inreview|followup>-<ITEM>.body.md`).** The body file IS the window's page (`rtm-window.sh` opens it directly, in nvim when present, reloading as it changes), so lay it out top to bottom as:
@@ -297,7 +313,9 @@ If all three hold, merge with the repo's configured method (e.g. `gh pr merge <u
 
 ## Step 8. Persist state + archive
 
-Write `state.json` via `${SCRIPTS}/state-write.sh` (flock-serialized): per-item `lastCheckedAt` for items still in an active state, `reviewedPRs[<url>]` for teammate PRs. Reconcile against the current discovery: any item that left active status moves to `done/<ITEM>.json` and its `markerPath` is `rm -f`'d. Skipped-on-error items do NOT advance. Skipped entirely in dry-run and date-replay.
+`state.json` is schemaVersion 2 (per-item entries under `.items`, teammate PRs under `.reviewedPRs`; `run-sweep.sh` migrated it). Write it per item with `${SCRIPTS}/state.sh` (flock-serialized), never by rewriting the file: `state.sh set <ITEM> '{"lastCheckedAt": "...", "prUrl": "...", "extraPrUrls": [...], "markerPath": "..."}'` for items still active, `state.sh set <pr-url> '{"reviewedAt": "..."}'` for teammate PRs, `state.sh done <ITEM> --outcome left-status` for an item that left active status (archives it to `done/<ITEM>.json`; also `rm -f` its `markerPath`). Top-level `lastSweepAt` is the one whole-file write: `jq '.lastSweepAt = "<iso>"' state.json | ${SCRIPTS}/state-write.sh`. Skipped-on-error items do NOT advance. Skipped entirely in dry-run and date-replay.
+
+Then close the day's books (also in date-replay, never in dry-run): `${SCRIPTS}/reconcile.sh --date-dir "$DATE_DIR"` (a worker whose window is gone or idle with no done/blocked file gets `<ITEM>.failed.json` and a `state.sh fail`; one metrics row per finished item), then `${SCRIPTS}/day-status.sh --date-dir "$DATE_DIR"`, which writes `dates/<DATE>-outcomes.md`. Add its one-line count and the file path to the top of `dates/<DATE>-report.md` and of your final message.
 
 Then run `${SCRIPTS}/prs-status --baseline` (same skips). It snapshots your open PRs so the `prs-status.timer` (every 15 min, weekdays 06:00 to 21:00 in `tz`, installed by `launch --install`) only reacts to activity after this sweep: a new human comment / review, CI turning red, or a new conflict on one of your PRs is sent to the live claude window already on that PR (same ticket window or same branch), or opens a new `AUTO-inreview` window running `bucket_skills.inreview --recheck`. Log: `$STATE_DIR/prs-status.log`.
 
@@ -329,7 +347,7 @@ Compute the week's Monday in `tz` as `<MON>` (the `date -d "<TODAY> -$(( $(date 
 
 ## Output discipline
 
-The sweep's own chat output is the report (Step 6) plus the spawn results. No narration between steps beyond one-line status. The operator reads the report and attaches the sessions they care about:
+The sweep's own chat output is the report (Step 6) plus the spawn results. No narration between steps beyond one-line status. Once windows finish, `${SCRIPTS}/closing-digest.sh [<date>]` prints each item's header, next move and `Merge:` line on one screen, from the `closing.md` files the report skill's Stop hook saves under `~/reports/<date>/`. The operator reads the report and attaches the sessions they care about:
 
 ```bash
 tmux attach -t AUTO-inreview         # every open own PR: worker windows for actionable ones, status windows for the rest

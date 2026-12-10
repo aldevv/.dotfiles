@@ -74,7 +74,7 @@ cmd_check() {
     echo "unsafe: $dir does not exist"
     exit 3
   }
-  dir=$(cd "$dir" && pwd -P)
+  dir=$(CDPATH= cd "$dir" && pwd -P)
 
   if ! git -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
     if is_trusted_path "$dir"; then

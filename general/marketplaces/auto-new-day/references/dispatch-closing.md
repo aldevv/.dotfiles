@@ -1,10 +1,10 @@
 # Dispatch closing contract — context pager pane + closing report
 
-Single source of truth for the two end-of-run behaviors every auto-new-day-dispatched skill owes the operator: a **context pager pane** and a **closing report block**. The engine's generic skills read this copy; a domain pack may keep its own extended copy. The auto-new-day dispatch sends a bare slash (`/<skill> <url>`); the skill self-applies everything here from the `$AUTO_NEW_DAY_*` env, so nothing is injected into the tmux window.
+The engine's copy of the two end-of-run behaviors every auto-new-day-dispatched skill owes the operator: a **context pager pane** and the **closing block**. The engine's generic skills read this copy; a domain pack keeps one extended copy of its own. The block's shape is not defined here: it is `~/.claude/skills/report/references/format.md`. The auto-new-day dispatch sends a bare slash (`/<skill> <url>`); the skill self-applies everything here from the `$AUTO_NEW_DAY_*` env, so nothing is injected into the tmux window.
 
 ## When this runs
 
-ONLY when the skill is running under an auto-new-day dispatch, i.e. `$AUTO_NEW_DAY_DATE_DIR` is set. Skip the whole file for manual/interactive invocations (the operator is present; no pager, no machine-readable closing block needed).
+ONLY when the skill is running under an auto-new-day dispatch, i.e. `$AUTO_NEW_DAY_DATE_DIR` is set. Skip the whole file for manual/interactive invocations (the operator is present; no pager. The skill still prints the closing block per its own steps).
 
 Two profiles, keyed by which env var the bootstrap exported:
 - **own-work** (`$AUTO_NEW_DAY_TICKET` set) — the pack's wrapper skills. Pager is built from the Linear ticket; closing block is the own-work kind.
@@ -41,11 +41,13 @@ tmux select-pane -t "$CLAUDE_PANE"
 
 ## 2. Closing block: the last thing in the run-ending response, exactly once
 
-Print the closing block from `~/.claude/skills/report/references/format.md`. Its layout lives in `format-example.md` next to it (`/report format` opens it). The own-work profile prints the own-work kind, the review profile prints the review kind. Do not restate or extend the shape here; this section only fills in dispatch values.
+Print the closing block from `~/.claude/skills/report/references/format.md`. Its layout lives in `format-example.md` next to it (`/report format` opens it; rendered copy: `format-example.pdf`). The own-work profile prints the own-work kind, the review profile prints the review kind. Do not restate or extend the shape here; this section only fills in dispatch values.
 
-- `Files: $D = $AUTO_NEW_DAY_DATE_DIR/dispatch` whenever a line points at a draft, brief or context file.
+- In this file `$D` is `$AUTO_NEW_DAY_DATE_DIR/dispatch`; the printed block spells paths out.
+- `Files:` names the item folder; drafts, briefs and context files in `$AUTO_NEW_DAY_DATE_DIR/dispatch/` get their full path.
 - Runs never push on their own. A ready own-work run makes `## Your move` item 1 the push command (`git push "$(git remote get-url origin)" HEAD:<branch>`) or the PR to open.
-- The full write-up goes in `$D/<KEY>.context.md`, never after the block.
+- The `Merge:` line is `~/.claude/skills/report/scripts/merge-state.sh <pr> --repo-dir <checkout>`, run after any push. The PR link(s) follow it as the block's last lines (`format.md`).
+- The full write-up goes in `$D/<KEY>.context.md`, never after the block. The item folder (`report-path.sh --dir <KEY>`, layout in `format.md`) holds the evidence: save every check with `~/.claude/skills/report/scripts/evidence.sh <KEY> <name> -- <command>` and point rows at it. The report skill's Stop hook saves the printed block there as `closing.md` and checks it; `closing-digest.sh <date>` shows every item's header, item 1 and `Merge:` on one screen.
 
 ## Resume note
 

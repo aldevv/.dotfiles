@@ -2,72 +2,61 @@
 
 ## Lazy load
 
-Files below live in `~/.claude/lazy/` (dotfiles source `~/.dotfiles/general/.claude/lazy/`). Read one when its **Read when** clause matches; err broader, a wasted load is fine. Trigger authoring guidance: [`~/.claude/lazy/trigger-authoring.md`](.claude/lazy/trigger-authoring.md), loaded when editing this section.
+Files below live in `~/.claude/lazy/` (source `~/.dotfiles/general/.claude/lazy/`). Read one when its trigger matches; err broader, a wasted load is fine. Editing this index: read [trigger-authoring.md](.claude/lazy/trigger-authoring.md) first.
 
-A PreToolUse hook (`~/.claude/hooks/lazy-scan-reminder.sh`) reminds you, on `Write`/`Edit`/`NotebookEdit`, of lazy files in scope (ancestor `.claude/lazy/` dirs plus `~/.claude/lazy/`) not yet read this session. `lazy-track-read.sh` (PostToolUse on `Read`) marks a file loaded under `~/.cache/claude-lazy-reminder/<session_id>/`; `lazy-scan-reset.sh` (PreCompact) wipes the markers. When the reminder fires, load each listed file whose trigger matches. After a compaction summary, treat every lazy file as evicted and re-read the triggered ones.
+The `lazy-scan-reminder.sh` hook lists unread lazy files in scope on `Write`/`Edit`; load each whose trigger matches. After a compaction summary, treat every lazy file as evicted and re-read the triggered ones.
 
-- [skills.md](.claude/lazy/skills.md): creating, editing, or auditing a skill; editing any `SKILL.md` or anything under `.claude/skills/`.
-- [hooks.md](.claude/lazy/hooks.md): editing hook entries in any `settings*.json`, plugin `hooks/hooks.json`, or a skill/agent `hooks:` block; writing scripts under `~/.claude/hooks/` or `.claude/hooks/`; the user names a hook event (`PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `Stop`, `SessionStart`, `Notification`, ...); a hook fires wrongly, misses, exits silently, hangs, or a `set -e` script aborts unexplained.
+- [review.md](.claude/lazy/review.md): reviewing a PR, MR, diff, code, design doc or architecture; verifying findings; drafting a findings/comments table; tagging evidence levels (`reproduced`, `cited`, `traced`) or `checked:` pointers.
+- [skills.md](.claude/lazy/skills.md): creating, editing or auditing a skill; any `SKILL.md` or file under `.claude/skills/`.
+- [hooks.md](.claude/lazy/hooks.md): hook entries in `settings*.json`, `hooks/hooks.json` or a `hooks:` block; scripts under `.claude/hooks/`; a named hook event; a hook that misfires, hangs or exits silently.
+- [code/code.md](.claude/lazy/code/code.md): before the first `Write`/`Edit` of any source file (one-liners and new scripts count) or adding/editing/removing a code comment; "write a script", "implement/add/support X", "refactor/rename/simplify/fix <code>".
+- [code/design.md](.claude/lazy/code/design.md): structure across 2+ files (module layout, splitting a file, moving code, new package, layer reshuffle); a ≥300 LOC file gaining a new responsibility; "where should X live". Skip only for a single file under 200 LOC.
+- [code/debugging.md](.claude/lazy/code/debugging.md): "debug", "dump", "why is X wrong", "trace"; adding debug prints or `String()`/`__repr__`/dump helpers; `dlv`/`gdb`/`pdb`/`lldb`; writing a reproducer; 2+ turns on one bug.
+- [external-apis.md](.claude/lazy/external-apis.md): code or config that calls a third-party HTTP API (URL, method, headers, body, auth); swapping endpoints or content types; "the docs say X but our code does Y".
+- [plugins.md](.claude/lazy/plugins.md): `marketplace.json`/`plugin.json` (`dependencies`, `allowCrossMarketplaceDependenciesOn`); `claude plugin …`, installing/updating a plugin, an edit not taking effect, `/reload-plugins`; how plugins work. Concrete `~/marketplaces/` instances: marketplaces.md.
+- [marketplaces.md](.claude/lazy/marketplaces.md): editing under `~/marketplaces/` or `~/.dotfiles/general/marketplaces/`; "update the plugin", "my auto-new-day skills", a skill in the `auto-new-day` plugin; the morning sweep or its systemd timer.
+- [tmux.md](.claude/lazy/tmux.md): `tmux.conf` or scripts under `.local/share/scripts/utilities/tmux/`; testing them; window/pane naming or automatic-rename.
+- [hunk.md](.claude/lazy/hunk.md): "open in hunk", any `hunk` command, installing `hunkdiff`, a `hunk session` error.
+- [rclone-remotes.md](.claude/lazy/rclone-remotes.md): any `rclone` command or Google Drive sync/mount; `rclone.conf` or `rc*` aliases; `invalid_grant`.
+- [tray-icons.md](.claude/lazy/tray-icons.md): `prs-status-tray`, `notify-tray.py`, `notification-tray`, pystray/GTK StatusIcon; tray icons, "the bubble", "the circle"; `pkill` on a tray process.
+- [dotfiles-encryption.md](.claude/lazy/dotfiles-encryption.md): `git secret`, `dotpass*`, `*.scr`, `SECRETS_EXTENSION`; a changed secret under `~/.dotfiles/personal`; "encrypt the config and push"; restoring secrets on a new machine.
+- [android.md](.claude/lazy/android.md): any `adb` command; installing/testing an app or Android/Flutter on the phone; phone settings; an Okta Verify push; adb Wi-Fi pairing.
+- [phone.md](.claude/lazy/phone.md): running on the phone (`uname -r` has `android`, hostname `localhost`, `id=phone` in `~/.machine_metadata`); `pm`/`am`/`docker`/APK there; odd `command not found` or `GOROOT` errors; "termux", "my phone".
+- [mac-input.md](.claude/lazy/mac-input.md): `cliclick` or `osascript` keystroke/click; a synthetic Enter ignored; filling a macOS password dialog; Colemak while automating input.
+- [playwright.md](.claude/lazy/playwright.md): any `mcp__plugin_playwright_playwright__*` call, CDP browser or Playwright script; "pnogui", "playwright no gui", "headless playwright", browser "agent mode", the browser stealing focus.
+- [personal.md](.claude/lazy/personal.md) (private, may be absent): house, apartment, rent, building fee ("administración"), landlord, a monthly bill; `pay-*` or `storage-apartment` skills, a `pay-guard` block; which personal email, bank or ntfy topic to use.
 
-`code/` has three files; load each only on its own trigger, not the whole folder.
-
-- [code/code.md](.claude/lazy/code/code.md): BEFORE the first `Write`/`Edit` of any source/code file (anything a formatter would touch; one-line changes and new scripts/wrappers/CLIs count); BEFORE adding, editing, or removing a code comment (`//`, `#`, `/*`, `"""`, `'''`, docstring); the user asks for new code ("write a script", "create a wrapper/CLI/helper"), a feature ("implement X", "add X to <project>", "support X"), or a code change ("refactor/clean up/extract/rename/simplify <code object>", "fix my <script/config>", "change X in <file>"). Bare "rename a column" with no code object does not fire.
-- [code/design.md](.claude/lazy/code/design.md): planning structure across more than one file (where logic lives, module layout, splitting a file, moving functions/types, a new package); cross-file refactors or layer reshuffles; a `Read` returned a code file ≥300 LOC and the next edit adds a new top-level responsibility; editing two or more files where one calls the other; "split this file", "where should X live", "which layer owns Y". Skip ONLY if the whole program is one file under 200 LOC with one entry point and no internal layering; if unsure, load it.
-- [code/debugging.md](.claude/lazy/code/debugging.md): "debug", "dump", "why is X wrong", "trace what happens when", "can't see what's happening"; adding ad-hoc debug prints (`log.`, `fmt.Print`, `print(`, `console.log`, `eprintln!`, `puts`, `pp`) to non-test source; adding `String()`/`__repr__`/`Display` or a `debug.go`/`dump.go`/`_string.go`; running `dlv`/`gdb`/`pdb`/`lldb`; writing a reproducer for a known bug; 2+ turns on the same unresolved bug. Skip only when none of these fire.
-- [external-apis.md](.claude/lazy/external-apis.md): editing code or config that builds or calls a third-party HTTP API (URL, method, headers, body, params, auth); swapping one endpoint/operation/content-type for another; review says "the docs say X but our code does Y".
-- [plugins.md](.claude/lazy/plugins.md): authoring a plugin or marketplace manifest (`marketplace.json`, `plugin.json`, `dependencies`, `allowCrossMarketplaceDependenciesOn`); `claude plugin …`, installing/updating a plugin, a plugin edit not taking effect, `/reload-plugins`; questions about how plugins work. Concrete `~/marketplaces/` instances: marketplaces.md.
-- [marketplaces.md](.claude/lazy/marketplaces.md): editing under `~/marketplaces/` or `~/.dotfiles/general/marketplaces/`; "update the plugin", "my auto-new-day skills", a skill in the `auto-new-day` plugin; any `claude plugin …` command; the auto-new-day morning sweep or its systemd timer.
-- [tmux.md](.claude/lazy/tmux.md): editing `tmux.conf` or scripts under `.local/share/scripts/utilities/tmux/`; testing a tmux config/script change; window/pane naming or automatic-rename issues.
-- [hunk.md](.claude/lazy/hunk.md): the user names hunk ("open in hunk"); any `hunk` command or installing `hunkdiff`; a `hunk session` error.
-- [rclone-remotes.md](.claude/lazy/rclone-remotes.md): any `rclone` command or Google Drive upload/download/sync/mount; editing `~/.config/rclone/rclone.conf` or the `rc*` aliases; a named remote or an rclone auth error (`invalid_grant`).
-- [tray-icons.md](.claude/lazy/tray-icons.md): editing or restarting `prs-status-tray`, `notify-tray.py`, `notification-tray`, or any pystray/GTK StatusIcon script; tray/taskbar/trayer icons, "the bubble", "the circle"; `pkill` on a tray process.
-- [dotfiles-encryption.md](.claude/lazy/dotfiles-encryption.md): `git secret`, `dotpass`, `dotpassfile`, `dotpassrm`, committing a `*.scr`; a plaintext secret under `~/.dotfiles/personal` changed; "encrypt the config and push", `.scr`, git-secret, `SECRETS_EXTENSION`; restoring secrets on a new machine.
-- [android.md](.claude/lazy/android.md): any `adb` command, installing/testing an app on the phone, Android/Flutter work on a real device, phone settings over adb, an Okta Verify push, pairing adb over Wi-Fi.
-- [phone.md](.claude/lazy/phone.md): OS version or `uname -r` contains `android`, `hostname` is `localhost`, or `~/.machine_metadata` has `id=phone`; about to run `adb`, `pm`, `am`, `docker`, or install an APK; `command not found` for a normal Linux tool or `GOROOT` errors; "my phone", "termux", "on the phone".
-- [mac-input.md](.claude/lazy/mac-input.md): `cliclick` or `osascript` System Events `keystroke`/`key code`/`click`; a synthetic Enter seems ignored, or a macOS password dialog needs filling from a script; Colemak while automating input.
-- [playwright.md](.claude/lazy/playwright.md): "pnogui", "playwright no gui", "headless playwright", "agent mode" for the browser, the browser stealing focus; any `mcp__plugin_playwright_playwright__*` call or a Playwright script from Bash.
-- [personal.md](.claude/lazy/personal.md) (private submodule; may be absent): house, apartment, storage apartment, rent, building fee ("administración"), landlord, agent, a monthly bill; `pay-bill`, `pay-approval`, `storage-apartment`, or any paying skill; a `pay-guard` block; which personal email, bank account, or ntfy topic something goes to.
-
-## CRITICAL: Editing a `~/work` repo from a foreign cwd
-The lazy-scan hook only walks ancestors of the current cwd, so when a session started elsewhere (e.g. a `~/worktrees/` checkout) sends you to edit files under `~/work/**`, that tree's `CLAUDE.md` lazy index never enters context and its triggers never fire. Before the first Write/Edit under `~/work/**`, read `~/work/CLAUDE.md` and load any lazy file in its "Detail files" index whose Read-when matches the task. Skipping this once reintroduced a bug a documented convention there explicitly warns against.
+## Editing a `~/work` repo from a foreign cwd
+The lazy-scan hook only walks cwd ancestors, so a session started elsewhere (e.g. a `~/worktrees/` checkout) never sees `~/work/CLAUDE.md`'s lazy index. Before the first Write/Edit under `~/work/**`, read `~/work/CLAUDE.md` and load each lazy file in its index whose trigger matches. Skipping this once reintroduced a bug a documented convention there warns against.
 
 ## Machine connection notes
-Per-machine connection info, SSH aliases, and deploy recipes live in `~/CLAUDE-machines.md` (symlink to the private `personal/CLAUDE-machines.md` submodule, shared by every machine; never put it in the public repo). Read it when the user mentions `mac`, `titan`, `elite`, or other host aliases, needs to reach a machine on the LAN by MAC address, or asks how to push code/configs between machines.
+Per-machine connection info, SSH aliases and deploy recipes live in `~/CLAUDE-machines.md` (symlink into the private `personal` submodule; never put it in the public repo). Read it when the user mentions `mac`, `titan`, `elite` or another host alias, a machine on the LAN by MAC address, or pushing code/configs between machines.
 
-If `~/CLAUDE-machines.md` is missing or a dangling symlink:
+If it is missing or dangling:
 1. `cd ~/.dotfiles && git submodule update --init personal` (url `git@personal:aldevv/.dotfiles-personal.git`; the `personal` SSH alias is `github.com` as `git`, needs a key on the GitHub account), then `git -C personal pull`.
 2. `ln -sf .dotfiles/personal/CLAUDE-machines.md ~/CLAUDE-machines.md`.
-3. If GitHub auth isn't there, copy it from a machine that has it, e.g. `scp kanon@titan.local:.dotfiles/personal/CLAUDE-machines.md ~/.dotfiles/personal/`.
+3. No GitHub auth: copy it from a machine that has it, e.g. `scp kanon@titan.local:.dotfiles/personal/CLAUDE-machines.md ~/.dotfiles/personal/`.
 
-## CRITICAL: Editing this file
-**Before adding any rule, command, or note to this file, grep the whole file for the topic first.** Past sessions have introduced duplicates by adding a new entry without checking what was already documented. If a section already covers it, edit that section in place. Never create a parallel copy. When a rule must be visible from multiple contexts, link with `See ## Section Name` rather than copying.
-
-**When the user asks to add a rule that's already documented, promote the existing rule** instead of re-adding it: make it more specific, append the concrete example the user just brought up, add the reason if it's missing, and move the section higher if buried.
+## Editing this file
+**Grep the whole file for the topic before adding any rule, command or note.** Past sessions added duplicates. If a section covers it, edit it in place; never create a parallel copy. To show a rule in several contexts, link with `See ## Section Name`. When the user asks to add a rule that already exists, promote it: make it more specific, add their concrete example and the reason if missing, and move it higher if buried.
 
 ## Paths and shortcuts
-
 Env vars: `$PROJECTS`, `$CODE`, `$SCRIPTS`, `$AUTOMATION`, `$UTILITIES`, `$BUILDS`, `$SUCKLESS`, `$WORK`. Repos under `~/repos`, dotfiles under `~/.dotfiles` (stow-managed), QMK firmware under `~/qmk_firmware`.
 
-Configs (alias in parens): nvim `~/.config/nvim/init.lua` (`.v`), zsh `~/.config/zsh/.zshrc` (`.z`), tmux `~/.config/tmux/tmux.conf` (`.t`), aliases `~/.config/.aliases` (`.a`), work aliases `~/.config/.aliases_work` (`.aw`), work startup `~/.config/.startup_work` (`.sw`), ansible `~/.local/share/ansible/local.yml` (`.an`).
-
-Ansible uses role-based structure (core/auth roles, `tasks/` by category).
+Configs (alias in parens): nvim `~/.config/nvim/init.lua` (`.v`), zsh `~/.config/zsh/.zshrc` (`.z`), tmux `~/.config/tmux/tmux.conf` (`.t`), aliases `~/.config/.aliases` (`.a`), work aliases `~/.config/.aliases_work` (`.aw`), work startup `~/.config/.startup_work` (`.sw`), ansible `~/.local/share/ansible/local.yml` (`.an`, role-based: core/auth roles, `tasks/` by category).
 
 Shortcuts: files in `~/.config/shortcuts/sf`, dirs in `sd`. Auto-suspend via `xautolock@kanon.service`.
 
-## CRITICAL: Test proof screenshots
+## Test proof screenshots
+When manually testing a change end-to-end (API calls, browser flows, a deployed service, a real CLI run against a live system), screenshot the results to `$HOME/work/.proof/<ticket-title>/<test-name>.png`, one file per test. Frontend changes: the screenshot of the change goes there too. Skip it for test suites, linters, builds and other automated output.
 
-Whenever manually testing a change end-to-end (API calls, Playwright/browser flows, a deployed service, a real CLI run against a live system), take screenshots of the results and save them to `$HOME/work/.proof/<ticket-title>/<test-name>.png` (one file per test, e.g. `<test-name-1>.png`, `<test-name-2>.png`). For frontend changes, the screenshot of the change itself goes in the same folder. Skip it for unit/integration test suite runs, linters, builds, and other automated check output; only capture evidence an operator would find useful.
+Management reads everything visible in a proof screenshot (SQL comments, query text, labels): keep it to the simplest plain, all-lowercase comment saying what the query shows. Never write "proof", ticket numbers or env names in it; the ticket goes in the filename. In SQL clients, leave a few blank lines above the query and click away so nothing is selected.
 
-Anything visible in a proof screenshot (SQL comments, query text, labels) is read by management: keep it to the simplest plain comment explaining what the query shows. Never write "proof", ticket numbers, or env names in it; the ticket goes in the filename. Write the comment all lowercase. In SQL client screenshots, leave a few blank lines above the query so it isn't jammed at the top of the editor, and click away so nothing is selected before capturing.
-
-When the whole goal of the conversation hinges on the result a screenshot shows (the feature working, the end-to-end check passing), open it for the user right away with `xdg-open <file>` without asking. Make sure it shows the result itself (e.g. the menu open, the response on screen), not the page after the state is gone.
+When the conversation's goal hinges on what a screenshot shows, open it right away with `xdg-open <file>` without asking. It must show the result itself (menu open, response on screen), not the page after the state is gone.
 
 ## Showing multiple design options
-
-When there are several options to compare (competing UI designs, variants from parallel agents), combine their screenshots into ONE big image: each option labeled, separated by colored bars or clear gaps, so the user opens a single file and zooms into the one they want. Never hand over a pile of separate files.
+Combine screenshots of competing options (UI designs, variants from parallel agents) into ONE big image, each labeled and separated by colored bars or gaps. Never hand over a pile of separate files.
 
 ## Mobile development
-
-- Run mobile toolchains (Android SDK, Gradle, Flutter, NDK, etc.) inside containers (docker), never install them on the host. Keep the image in a repo `Dockerfile` so CI builds the same way.
-- Install and test builds on the real phone over `adb` (wireless debugging; the phone is already paired, so `adb connect <ip>:<port>` is enough).
-- Phone screen and lock handling: see [`~/.claude/lazy/android.md`](.claude/lazy/android.md).
+- Run mobile toolchains (Android SDK, Gradle, Flutter, NDK, etc.) in docker, never on the host. Keep the image in a repo `Dockerfile` so CI builds the same way.
+- Install and test builds on the real phone over `adb` (already paired; `adb connect <ip>:<port>` is enough). Screen and lock handling: [`android.md`](.claude/lazy/android.md).

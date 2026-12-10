@@ -50,6 +50,8 @@
 #                         $AUTO_NEW_DAY_DATE_DIR/dispatch/review-<NAME>.done.json.
 #   --bucket <name>       Optional. Exported as $AUTO_NEW_DAY_BUCKET; defaults to
 #                         the tmux session name minus "AUTO-".
+#   --item-prefix <path>  Optional. blocked.md / done.json stem to use instead of
+#                         the one derived from --ticket / --window (status windows).
 #   --final-cwd <path>    Required. Where to `cd` before `exec`-ing the shell.
 #                         For own-work in a checked-out PR: the repo dir.
 #                         For new-item dispatches: <working_root>.
@@ -82,6 +84,7 @@ WINDOW=""
 FINAL_CWD=""
 FORCE=0
 BUCKET=""
+ITEM_PREFIX=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -95,6 +98,7 @@ while [ $# -gt 0 ]; do
     --final-cwd)   FINAL_CWD="${2:-}"; shift 2 ;;
     --force)       FORCE=1; shift ;;
     --bucket)      BUCKET="${2:-}"; shift 2 ;;
+    --item-prefix) ITEM_PREFIX="${2:-}"; shift 2 ;;
     -h|--help)     usage ;;
     *)             echo "bootstrap-window.sh: unknown arg: $1" >&2; usage ;;
   esac
@@ -112,7 +116,7 @@ fi
 # once per machine by `install-guards.sh` and refreshed idempotently at every
 # sweep-start (Step 1c) so updates to the shim/hook flow in.
 STATE_DIR="${AUTO_NEW_DAY_STATE_DIR:-$HOME/.local/state/auto-new-day}"
-export AUTO_NEW_DAY_SCRIPTS_DIR="${AUTO_NEW_DAY_SCRIPTS_DIR:-$(cd "$(dirname "$0")" && pwd)}"
+export AUTO_NEW_DAY_SCRIPTS_DIR="${AUTO_NEW_DAY_SCRIPTS_DIR:-$(CDPATH= cd "$(dirname "$0")" && pwd)}"
 case "$PROFILE" in
   own-work)
     GUARDS_DIR="$STATE_DIR/guards/own-work"
@@ -165,6 +169,11 @@ fi
 # Resolve a path for blocked.md so per-repo setup failures surface in the
 # operator's morning report instead of vanishing into a dead pane.
 blocked_path() {
+  if [ -n "$ITEM_PREFIX" ]; then
+    mkdir -p "$(dirname "$ITEM_PREFIX")" 2>/dev/null || true
+    echo "$ITEM_PREFIX.blocked.md"
+    return
+  fi
   local key=${TICKET:-${WINDOW:-}}
   [ -n "$key" ] || { echo ""; return; }
   mkdir -p "$DATE_DIR/dispatch" 2>/dev/null || true
@@ -270,7 +279,9 @@ USER_SHELL=$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f7 || true)
 [ -n "$USER_SHELL" ] || USER_SHELL=/bin/bash
 
 cd "$FINAL_CWD"
-publish @and_item_prefix "$(blocked_path | sed 's/\.blocked\.md$//')"
+AUTO_NEW_DAY_ITEM_PREFIX=$(blocked_path | sed 's/\.blocked\.md$//')
+[ -n "$AUTO_NEW_DAY_ITEM_PREFIX" ] && export AUTO_NEW_DAY_ITEM_PREFIX
+publish @and_item_prefix "$AUTO_NEW_DAY_ITEM_PREFIX"
 # The pane stays open as a shell either way so the operator can fix and rerun by hand.
 if [ -n "${BLOCKED_REASON:-}" ]; then
   publish @and_bootstrap blocked

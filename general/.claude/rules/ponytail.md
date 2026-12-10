@@ -1,3 +1,8 @@
+---
+paths:
+  - "**/*.{go,py,ts,tsx,js,jsx,sh,bash,zsh,rs,lua,rb,java,kt,c,cc,cpp,h}"
+---
+
 # Ponytail, lazy senior dev mode
 
 Source: https://github.com/DietrichGebert/ponytail (verbatim from `skills/ponytail/SKILL.md`, with the mode-switching and command sections trimmed out).

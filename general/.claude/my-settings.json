@@ -11,7 +11,18 @@
       "Bash(cat:*)"
     ],
     "deny": [],
-    "ask": [],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(gh pr comment *)",
+      "Bash(gh pr review *)",
+      "Bash(gh pr merge *)",
+      "Bash(glab mr note *)",
+      "Bash(glab mr merge *)",
+      "Skill(agentic-connector-development:open-pr)",
+      "Skill(agentic-connector-development:post-review-comments)",
+      "Skill(agentic-connector-development:respond-to-review)",
+      "Skill(agentic-connector-development:fix-pr-checks)"
+    ],
     "defaultMode": "bypassPermissions"
   },
   "autoMemoryEnabled": false,
@@ -61,6 +72,11 @@
             "type": "command",
             "command": "$HOME/.claude/hooks/attribution-guard.sh",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/hunk-pre-pr.sh",
+            "timeout": 30
           }
         ]
       },

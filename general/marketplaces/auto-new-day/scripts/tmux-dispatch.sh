@@ -64,7 +64,7 @@ die() { echo "failed: $*"; exit 1; }
 [ -n "$BOOTSTRAP_CMD" ]    || die "missing <bootstrap-cmd>"
 [ -n "$SLASH_INVOCATION" ] || die "missing <slash-invocation>"
 
-SCRIPTS_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPTS_DIR="$(CDPATH= cd "$(dirname "$0")" && pwd)"
 
 # Archive a prior-day session of this name (rename it with its creation date
 # postfix) so a new calendar day starts fresh instead of piling onto yesterday's
@@ -186,6 +186,14 @@ if [ -n "$model" ] && [[ "$model" =~ $model_re ]] && [[ "$SLASH_INVOCATION" != *
   case "$SLASH_INVOCATION" in
     "claude "*) SLASH_INVOCATION="claude --model $model ${SLASH_INVOCATION#claude }" ;;
     *" claude "*) SLASH_INVOCATION="${SLASH_INVOCATION%% claude *} claude --model $model ${SLASH_INVOCATION#* claude }" ;;
+  esac
+fi
+# Turn off Claude Code's away recap: it prints after the closing block, so the block would not be the last thing on screen.
+if [[ "$SLASH_INVOCATION" != *awaySummaryEnabled* ]]; then
+  no_recap="--settings '{\"awaySummaryEnabled\":false}'"
+  case "$SLASH_INVOCATION" in
+    "claude "*) SLASH_INVOCATION="claude $no_recap ${SLASH_INVOCATION#claude }" ;;
+    *" claude "*) SLASH_INVOCATION="${SLASH_INVOCATION%% claude *} claude $no_recap ${SLASH_INVOCATION#* claude }" ;;
   esac
 fi
 

@@ -133,7 +133,7 @@ if command -v direnv >/dev/null 2>&1; then
   g -C "$MAIN" worktree add -q "$SCR/wt-model" -b model 2>/dev/null
   dispatch model "$SCR/wt-model" "NO_SUBAGENTS=1 printf '%s\\n' claude --x > '$SCR/model.argv'" AUTO-fixtest >/dev/null
   wait_file "$SCR/model.argv" 15
-  eq "bucket_models adds --model" "claude --model sonnet --x" "$(paste -sd' ' "$SCR/model.argv" 2>/dev/null)"
+  eq "bucket_models adds --model" "claude --settings {\"awaySummaryEnabled\":false} --model sonnet --x" "$(paste -sd' ' "$SCR/model.argv" 2>/dev/null)"
   dispatch bucket "$SCR/wt-model" "echo \$AUTO_NEW_DAY_BUCKET > '$SCR/bucket.out'" AUTO-fixtest >/dev/null
   wait_file "$SCR/bucket.out" 15
   eq "bootstrap exports AUTO_NEW_DAY_BUCKET from the session name" "fixtest" "$(cat "$SCR/bucket.out" 2>/dev/null)"
@@ -141,7 +141,7 @@ if command -v direnv >/dev/null 2>&1; then
   g -C "$MAIN" worktree add -q "$SCR/wt-nomodel" -b nomodel 2>/dev/null
   dispatch nomodel "$SCR/wt-nomodel" "printf '%s\\n' claude --x > '$SCR/nomodel.argv'" fixtest-dispatch >/dev/null
   wait_file "$SCR/nomodel.argv" 15
-  eq "no bucket_models entry: no --model" "claude --x" "$(paste -sd' ' "$SCR/nomodel.argv" 2>/dev/null)"
+  eq "no bucket_models entry: no --model" "claude --settings {\"awaySummaryEnabled\":false} --x" "$(paste -sd' ' "$SCR/nomodel.argv" 2>/dev/null)"
 
   g -C "$MAIN" worktree add -q "$SCR/wt-dialog" -b dialog 2>/dev/null
   eq "safe untrusted repo: spawned" "spawned" "$(dispatch dialog "$SCR/wt-dialog" "bash '$FIX/fake-trust-dialog.sh' '$SCR/dialog.out'")"

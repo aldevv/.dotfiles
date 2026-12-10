@@ -22,7 +22,7 @@
 
 set -u
 
-SCRIPTS_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPTS_DIR="$(CDPATH= cd "$(dirname "$0")" && pwd)"
 STATE_ROOT="${AUTO_NEW_DAY_STATE_DIR:-$HOME/.local/state/auto-new-day}"
 STATE_JSON="$STATE_ROOT/state.json"
 WORKING_ROOT="${AUTO_NEW_DAY_WORKING_ROOT:-$PWD}"
@@ -90,7 +90,7 @@ done
 # don't torn-write.
 HAVE_STATE_ENTRY=0
 if [ -f "$STATE_JSON" ] && command -v jq >/dev/null 2>&1; then
-  if jq -e --arg t "$TICKET" '.tickets // {} | has($t)' "$STATE_JSON" >/dev/null 2>&1; then
+  if jq -e --arg t "$TICKET" '((.tickets // {}) | has($t)) or ((.items // {}) | has($t)) or has($t)' "$STATE_JSON" >/dev/null 2>&1; then
     HAVE_STATE_ENTRY=1
   fi
 fi
@@ -101,7 +101,7 @@ for t in "${TARGETS[@]+"${TARGETS[@]}"}"; do
   echo "    $t"
 done
 if [ "$HAVE_STATE_ENTRY" = 1 ]; then
-  echo "  state.json: tickets[\"$TICKET\"] (will be removed)"
+  echo "  state.json: entry for $TICKET (will be removed)"
 else
   echo "  state.json: no entry for $TICKET"
 fi
@@ -117,8 +117,8 @@ done
 
 if [ "$HAVE_STATE_ENTRY" = 1 ]; then
   tmp=$(mktemp)
-  if jq --arg t "$TICKET" 'del(.tickets[$t])' "$STATE_JSON" > "$tmp"; then
-    "$SCRIPTS_DIR/state-write.sh" < "$tmp" || echo "warn: state-write.sh failed (state.json may be unchanged)" >&2
+  if jq --arg t "$TICKET" 'del(.[$t]) | del(.tickets[$t]?) | del(.items[$t]?)' "$STATE_JSON" > "$tmp"; then
+    "$SCRIPTS_DIR/state-write.sh" "$STATE_JSON" < "$tmp" || echo "warn: state-write.sh failed (state.json may be unchanged)" >&2
   else
     echo "warn: jq failed to strip $TICKET from state.json" >&2
   fi

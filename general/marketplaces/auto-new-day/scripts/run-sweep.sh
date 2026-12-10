@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the sweep headless inside the AUTO-new-day sweep pane:
-#   lock -> preflight -> prune -> pre-sweep hooks -> `claude -p` (capped, watched)
+#   lock -> preflight -> state migrate + legacy cleanup -> prune -> pre-sweep hooks -> `claude -p` (capped, watched)
 #   -> on failure: report warnings + notify -> interactive `claude --resume` in the same pane.
 # The pane must stay open whatever happens, so errors never abort the script (no `set -e`).
 #
@@ -10,7 +10,7 @@
 #      AUTO_NEW_DAY_NOTIFY_CMD (called as: <cmd> <title> <body>).
 set -uo pipefail
 
-SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
+SCRIPTS="$(CDPATH= cd "$(dirname "$0")" && pwd)"
 STATE_DIR="${AUTO_NEW_DAY_STATE_DIR:-$HOME/.local/state/auto-new-day}"
 PROFILE="${AUTO_NEW_DAY_PROFILE:-$HOME/.config/auto-new-day/profile.json}"
 SESSION_ID=""
@@ -18,10 +18,19 @@ STATUS_FILE=""
 EXPECT_REPORT=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    --session-id) SESSION_ID="$2"; shift ;;
-    --status-file) STATUS_FILE="$2"; shift ;;
+    --session-id)
+      SESSION_ID="$2"
+      shift
+      ;;
+    --status-file)
+      STATUS_FILE="$2"
+      shift
+      ;;
     --expect-report) EXPECT_REPORT=1 ;;
-    --) shift; break ;;
+    --)
+      shift
+      break
+      ;;
     *) break ;;
   esac
   shift
@@ -41,13 +50,15 @@ RUN_LOG="$DATE_DIR/sweep-run.log"
 REPORT="$STATE_DIR/dates/$DATE-report.md"
 LOCK_FILE="$STATE_DIR/.sweep.lock"
 mkdir -p "$DATE_DIR"
+STATE_DIR="$(CDPATH= cd "$STATE_DIR" && pwd)"
+export AUTO_NEW_DAY_STATE_DIR="$STATE_DIR" AUTO_NEW_DAY_SWEEP=1
 
 MAX_TURNS="${AUTO_NEW_DAY_SWEEP_MAX_TURNS:-$(pget .caps.sweep_max_turns)}"
 MAX_BUDGET="${AUTO_NEW_DAY_SWEEP_MAX_BUDGET_USD:-$(pget .caps.sweep_max_budget_usd)}"
 TIMEOUT_MIN="${AUTO_NEW_DAY_SWEEP_TIMEOUT_MIN:-$(pget .caps.sweep_timeout_min)}"
 IDLE_MIN="${AUTO_NEW_DAY_SWEEP_IDLE_MIN:-$(pget .caps.sweep_idle_min)}"
-MAX_TURNS="${MAX_TURNS:-400}"
-MAX_BUDGET="${MAX_BUDGET:-50}"
+MAX_TURNS="${MAX_TURNS:-600}"
+MAX_BUDGET="${MAX_BUDGET:-200}"
 TIMEOUT_MIN="${TIMEOUT_MIN:-180}"
 IDLE_MIN="${IDLE_MIN:-20}"
 TIMEOUT_SEC="${AUTO_NEW_DAY_SWEEP_TIMEOUT_SEC:-$((TIMEOUT_MIN * 60))}"
@@ -109,13 +120,22 @@ finish() {
 }
 
 run_pre_steps() {
+  if [ -f "$STATE_DIR/state.json" ]; then
+    say "state.sh migrate"
+    "$SCRIPTS/state.sh" --state "$STATE_DIR/state.json" migrate >>"$RUN_LOG" 2>&1 || WARNINGS+=("state.sh migrate failed (exit $?), see $RUN_LOG")
+  fi
+  say "legacy-cleanup.sh"
+  "$SCRIPTS/legacy-cleanup.sh" --state-dir "$STATE_DIR" >>"$RUN_LOG" 2>&1 || WARNINGS+=("legacy-cleanup.sh failed (exit $?), see $RUN_LOG")
   if [ -x "$SCRIPTS/prune-state.sh" ]; then
     say "prune-state.sh"
-    "$SCRIPTS/prune-state.sh" >>"$RUN_LOG" 2>&1 || WARNINGS+=("prune-state.sh failed (exit $?), see $RUN_LOG")
+    "$SCRIPTS/prune-state.sh" --state-dir "$STATE_DIR" >>"$RUN_LOG" 2>&1 || WARNINGS+=("prune-state.sh failed (exit $?), see $RUN_LOG")
   fi
   local dir="${AUTO_NEW_DAY_PRE_SWEEP_DIR:-$(pget .pre_sweep_dir)}"
   [ -n "$dir" ] || return 0
-  [ -d "$dir" ] || { WARNINGS+=("pre-sweep dir missing: $dir"); return 0; }
+  [ -d "$dir" ] || {
+    WARNINGS+=("pre-sweep dir missing: $dir")
+    return 0
+  }
   local step out rc line
   for step in "$dir"/*; do
     [ -f "$step" ] && [ -x "$step" ] || continue
@@ -130,7 +150,7 @@ run_pre_steps() {
   done
 }
 
-RENDER='fromjson? | ("[" + (now | strftime("%H:%M:%S")) + "] ") as $t |
+RENDER='fromjson? | ("[" + (now | localtime | strftime("%H:%M:%S")) + "] ") as $t |
   if .type == "assistant" then
     .message.content[]? |
     if .type == "text" then $t + (.text | gsub("\n"; " ") | .[0:300])

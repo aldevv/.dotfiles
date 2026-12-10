@@ -5,23 +5,36 @@ sid=""
 prev=""
 for a in "$@"; do
   [ "$prev" = --session-id ] && sid=$a
-  [ "$prev" = --resume ] && { echo "RESUME $a" >>"$FAKE_CLAUDE_LOG"; exec sleep 600; }
+  [ "$prev" = --resume ] && {
+    echo "RESUME $a" >>"$FAKE_CLAUDE_LOG"
+    sleep 600
+    exit 0
+  }
   prev=$a
 done
 emit() { printf '%s\n' "$1"; }
 emit "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"$sid\"}"
 emit "{\"type\":\"assistant\",\"session_id\":\"$sid\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"triage.sh --fixture\"}}]}}"
+[ "$AUTO_NEW_DAY_SWEEP" = 1 ] && [ "${AUTO_NEW_DAY_STATE_DIR#/}" != "$AUTO_NEW_DAY_STATE_DIR" ] && echo "ENV_OK" >>"$FAKE_CLAUDE_LOG"
 case "${FAKE_CLAUDE_MODE:-ok}" in
   ok)
     printf '# report\n' >"$FAKE_REPORT"
-    emit "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"num_turns\":3,\"total_cost_usd\":0.5,\"session_id\":\"$sid\",\"result\":\"all done\"}" ;;
+    emit "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"num_turns\":3,\"total_cost_usd\":0.5,\"session_id\":\"$sid\",\"result\":\"all done\"}"
+    ;;
   noreport)
-    emit "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"num_turns\":3,\"session_id\":\"$sid\",\"result\":\"done\"}" ;;
+    emit "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"num_turns\":3,\"session_id\":\"$sid\",\"result\":\"done\"}"
+    ;;
   fail)
     echo "boom" >&2
-    exit 1 ;;
+    exit 1
+    ;;
   hang)
-    exec sleep 600 ;;
+    exec sleep 600
+    ;;
   slow)
-    while :; do emit '{"type":"system","subtype":"thinking_tokens"}'; sleep 1; done ;;
+    while :; do
+      emit '{"type":"system","subtype":"thinking_tokens"}'
+      sleep 1
+    done
+    ;;
 esac

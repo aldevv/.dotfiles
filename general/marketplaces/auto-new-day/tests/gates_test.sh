@@ -126,7 +126,13 @@ assert_eq "phrase: ok go ahead and push it" "push" "$(approve 'ok, go ahead and 
 reset_tokens
 assert_eq "phrase: post the drafts" "post" "$(approve 'post the drafts')"
 reset_tokens
-for p in "don't push" "push it?" "can you push it" "yes" "go ahead" "fix the test then push it" "$(printf 'push it\nand more')"; do
+assert_eq "phrase: push it and resolve the bot threads" "post,push" "$(approve 'push it and resolve the bot threads')"
+reset_tokens
+assert_eq "phrase: commit and push" "push" "$(approve 'commit and push')"
+reset_tokens
+assert_eq "phrase: push the repo and open the PR" "push" "$(approve 'push the go repo and open the PR')"
+reset_tokens
+for p in "don't push" "push it?" "can you push it" "yes" "go ahead" "fix the test then push it" "push it and delete the branch" "$(printf 'push it\nand more')"; do
   assert_eq "no token for: ${p//$'\n'/\\n}" "" "$(approve "$p")"
 done
 assert_eq "no token in print mode" "" "$(approve 'push it' sess-1 CLAUDE_CODE_ENTRYPOINT=sdk-cli)"

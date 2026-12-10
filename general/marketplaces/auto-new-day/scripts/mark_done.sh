@@ -6,8 +6,9 @@
 #
 # What it does:
 #   1. Removes the in-repo dedupe marker under `.<bucket>/<key>.md`.
-#   2. Removes state.json.tickets[<key>] (own-work) or state.json.reviewedPRs[<pr-url>]
-#      (reviews) via scripts/state-write.sh (atomic rewrite).
+#   2. Removes the key's state.json entry (own-work) or reviewedPRs[<pr-url>] (reviews):
+#      schemaVersion 2 via `state.sh done` (archived to done/<key>.json), the legacy
+#      layout (.tickets / top-level keys) via scripts/state-write.sh.
 #   3. Removes today's dispatch manifest at $DATE_DIR/dispatch/<manifest-base>.done.json
 #      so a same-day re-dispatch is a fresh dispatch, not a stale-manifest resume.
 #   4. Appends an audit line to ~/.cache/auto-new-day-sweep/mark-done.log.
@@ -24,7 +25,7 @@
 
 set -u
 
-SCRIPTS_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPTS_DIR="$(CDPATH= cd "$(dirname "$0")" && pwd)"
 
 BUCKET=""
 KEY=""
@@ -132,26 +133,24 @@ per_date_marker="$(dirname "$MARKER_PATH")/$TODAY/$KEY.md"
 [ -f "$per_date_marker" ] && rm -f "$per_date_marker" || true
 
 # 2. Remove state.json entry for this key (atomic rewrite via state-write.sh).
+# Schema 2 (.items) goes through `state.sh done`, which archives the entry to
+# done/<key>.json; the legacy layout (.tickets or top-level keys) is deleted in place.
 removed_state=0
-if [ -f "$STATE_JSON" ]; then
-  case "$BUCKET" in
-    inreview|inprogress)
-      have=$(jq --arg t "$KEY" 'has("tickets") and (.tickets|has($t))' "$STATE_JSON" 2>/dev/null || echo false)
-      if [ "$have" = "true" ]; then
-        jq --arg t "$KEY" 'del(.tickets[$t])' "$STATE_JSON" \
-          | "$SCRIPTS_DIR/state-write.sh" >/dev/null 2>&1 && removed_state=1
-      fi
-      ;;
-    inreview-others)
-      if [ -n "$PR_URL" ]; then
-        have=$(jq --arg u "$PR_URL" 'has("reviewedPRs") and (.reviewedPRs|has($u))' "$STATE_JSON" 2>/dev/null || echo false)
-        if [ "$have" = "true" ]; then
-          jq --arg u "$PR_URL" 'del(.reviewedPRs[$u])' "$STATE_JSON" \
-            | "$SCRIPTS_DIR/state-write.sh" >/dev/null 2>&1 && removed_state=1
-        fi
-      fi
-      ;;
-  esac
+STATE_KEY="$KEY"
+[ "$BUCKET" = "inreview-others" ] && STATE_KEY="$PR_URL"
+if [ -f "$STATE_JSON" ] && [ -n "$STATE_KEY" ]; then
+  have=$(jq --arg k "$STATE_KEY" '((.tickets // {}) | has($k)) or ((.items // {}) | has($k))
+    or ((.reviewedPRs // {}) | has($k)) or has($k)' "$STATE_JSON" 2>/dev/null || echo false)
+  if [ "$have" = "true" ]; then
+    if [ "$(jq -r '.schemaVersion // 0' "$STATE_JSON")" = "2" ]; then
+      note=()
+      [ -n "$REASON" ] && note=(--note "$REASON")
+      "$SCRIPTS_DIR/state.sh" --state "$STATE_JSON" done "$STATE_KEY" --outcome "${OUTCOME:-mark-done}" "${note[@]}" >/dev/null && removed_state=1
+    else
+      jq --arg k "$STATE_KEY" 'del(.[$k]) | del(.tickets[$k]?) | del(.reviewedPRs[$k]?)' "$STATE_JSON" \
+        | "$SCRIPTS_DIR/state-write.sh" "$STATE_JSON" >/dev/null 2>&1 && removed_state=1
+    fi
+  fi
 fi
 
 # 3. Remove today's dispatch manifest so a same-day re-dispatch is fresh.

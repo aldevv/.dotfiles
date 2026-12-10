@@ -33,7 +33,7 @@ Both are SHORT and both lead with a machine-readable marker.
 ### Review finding → `[<SEVERITY> <evidence>]`
 - `<SEVERITY>` ∈ `BLOCKER` / `MAJOR` / `MINOR` / `NIT`, `<evidence>` is the evidence level. The note body ends
   with `checked: <evidence file, doc link, or file:line hops>`. Definitions, minimums, and what to
-  report or skip live in `~/.claude/rules/review.md` (sections "What to report, what to skip" and
+  report or skip live in `~/.claude/lazy/review.md` (sections "What to report, what to skip" and
   "Evidence level and what was checked"); do not restate them here.
 - Example: `[MAJOR cited] users(search:{email}) not in the vendor's documented schema`.
 - **Headline = the defect in ONE concrete phrase, like a bug title.** Name the thing that is
@@ -53,7 +53,7 @@ Both are SHORT and both lead with a machine-readable marker.
 ### Own-work status note → `[<STATUS>· <evidence>]`
 - `<STATUS>` ∈ `FIXED` / `PARTIAL` / `DEFERRED` / `NEEDS-VERIFY` / `RISK`.
 - `<evidence>` = evidence level that the change is correct / the bug is fixed, per
-  `~/.claude/rules/review.md` ("Evidence level and what was checked"). Use the per-symptom level
+  `~/.claude/lazy/review.md` ("Evidence level and what was checked"). Use the per-symptom level
   from `fix-bug` when present.
 - Add a severity tag `(RISK: <BLOCKER|MAJOR|MINOR>)` ONLY when the note is flagging a regression /
   risk the reviewer must weigh; ordinary "did X" notes carry no severity.
@@ -68,7 +68,7 @@ It is orientation, not a finding/status. Everything else carries a marker.
 
 ## 3. "Not reproduced" honesty
 A note whose evidence level is below `reproduced` on a runtime-behavior claim MUST say in one line
-why it was not reproduced (e.g. "needs production data"), per `~/.claude/rules/review.md`.
+why it was not reproduced (e.g. "needs production data"), per `~/.claude/lazy/review.md`.
 
 ---
 

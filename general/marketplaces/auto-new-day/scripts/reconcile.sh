@@ -11,7 +11,7 @@
 # Exit: 0 ok, 2 bad input, 3 a state.sh update failed (files and metrics still written).
 set -euo pipefail
 
-SCRIPTS_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPTS_DIR="$(CDPATH= cd "$(dirname "$0")" && pwd)"
 usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; }
 die() { echo "reconcile.sh: $*" >&2; exit 2; }
 
@@ -35,8 +35,8 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$DATE_DIR" ] || die "--date-dir is required"
 [[ "$IDLE_MIN" =~ ^[0-9]+$ ]] || die "--idle-min must be a number"
-DATE_DIR=$(cd "$DATE_DIR" && pwd)
-STATE_DIR=$(cd "$DATE_DIR/../.." && pwd)
+DATE_DIR=$(CDPATH= cd "$DATE_DIR" && pwd)
+STATE_DIR=$(CDPATH= cd "$DATE_DIR/../.." && pwd)
 STATE="${STATE:-$STATE_DIR/state.json}"
 METRICS_DIR="${METRICS_DIR:-$STATE_DIR/metrics}"
 DAY=$(basename "$DATE_DIR")
