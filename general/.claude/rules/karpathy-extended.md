@@ -12,9 +12,10 @@ Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-s
 
 Before implementing:
 - State your assumptions explicitly. If uncertain, ask.
+- Unattended run (`AUTO_NEW_DAY_DATE_DIR` set, or no operator present): do not ask. State the assumption, record it where the run's output goes (report, drafts, blocked note), and continue.
 - If multiple interpretations exist, present them - don't pick silently.
 - If a simpler approach exists, say so. Push back when warranted.
-- If something is unclear, stop. Name what's confusing. Ask.
+- If something is unclear, stop. Name what's confusing. Ask (interactive sessions only; see the unattended bullet above).
 
 ## 2. Simplicity First
 

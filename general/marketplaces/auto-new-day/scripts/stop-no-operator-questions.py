@@ -1,7 +1,7 @@
 #!/usr/bin/env -S python3 -I
 """Stop hook: in a dispatched auto-new-day window, block a turn that ends by
 asking the operator to decide. The run must decide, act, and log the call in
-the closing report's `## Decisions made` table instead.
+the closing report's `## Calls I made` list instead.
 
 Only enforced while the turn was started by a slash-command prompt (the
 dispatch prompt or a /loop tick). Once the operator types a plain message in
@@ -65,7 +65,7 @@ def main():
         "reason": (
             "Autonomous auto-new-day run: the reply asks the operator to decide (" + ", ".join(hits) + "). "
             "Nobody is watching this window. Research it, decide, act, and record the call as a row in "
-            "the closing report's `## Decisions made` table. Put only a genuine operator-only item under "
+            "the closing report's `## Calls I made` list. Put only a genuine operator-only item under "
             "`Needs you:` with the safe default already applied and your recommended answer, stated as a "
             "fact, not a question. Then end the turn."
         ),

@@ -1,0 +1,6 @@
+- 2025-12-30T10:00:00-05:00 closed `AUTO-x:w1` (created 2025-12-29)
+  - claude `id1` in `/w/a`: resume with `claude --resume id1`
+- 2026-01-10T10:00:00-05:00 closed `AUTO-x:w2` (created 2026-01-09)
+  - claude `id2` in `/w/b`: resume with `claude --resume id2`
+- 2026-02-03T10:00:00-05:00 closed `AUTO-x:w3` (created 2026-02-02)
+  - claude `id3` in `/w/c`: resume with `claude --resume id3`

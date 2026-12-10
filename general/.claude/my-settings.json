@@ -29,7 +29,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "$HOME/.claude/hooks/lazy-scan-reminder.sh"
+            "command": "$HOME/.claude/hooks/lazy-scan-reminder.sh",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/vendor-guard.sh",
+            "timeout": 5
           }
         ]
       },
@@ -38,15 +44,23 @@
         "hooks": [
           {
             "type": "command",
-            "command": "$HOME/.claude/hooks/pre-pr.sh"
+            "command": "$HOME/.claude/hooks/pre-pr.sh",
+            "timeout": 5
           },
           {
             "type": "command",
-            "command": "$HOME/.claude/hooks/pre-mr.sh"
+            "command": "$HOME/.claude/hooks/pre-mr.sh",
+            "timeout": 5
           },
           {
             "type": "command",
-            "command": "$HOME/.claude/hooks/gh-rerequest-guard.sh"
+            "command": "$HOME/.claude/hooks/gh-rerequest-guard.sh",
+            "timeout": 20
+          },
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/attribution-guard.sh",
+            "timeout": 5
           }
         ]
       },
@@ -55,7 +69,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "$HOME/.claude/hooks/slack-write-block.sh"
+            "command": "$HOME/.claude/hooks/slack-write-block.sh",
+            "timeout": 5
           }
         ]
       },
@@ -64,7 +79,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "test -x \"$HOME/.claude/hooks/pay-guard.sh\" && exec \"$HOME/.claude/hooks/pay-guard.sh\"; exit 0"
+            "command": "test -x \"$HOME/.claude/hooks/pay-guard.sh\" && exec \"$HOME/.claude/hooks/pay-guard.sh\"; exit 0",
+            "timeout": 5
           }
         ]
       }
@@ -118,6 +134,15 @@
             "command": "test -x \"$HOME/.claude/hooks/pay-guard.sh\" && exec \"$HOME/.claude/hooks/pay-guard.sh\"; exit 0"
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/format-pdf-refresh.sh"
+          }
+        ]
       }
     ],
     "Notification": [
@@ -140,6 +165,11 @@
           {
             "type": "command",
             "command": "$HOME/.claude/hooks/notify.sh stop"
+          },
+          {
+            "type": "command",
+            "command": "$HOME/.claude/skills/report/scripts/closing-hook.py",
+            "timeout": 10
           }
         ]
       }

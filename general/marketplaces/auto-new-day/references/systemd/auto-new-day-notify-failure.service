@@ -1,0 +1,7 @@
+[Unit]
+Description=Notify that the auto-new-day sweep failed
+
+[Service]
+Type=oneshot
+# Skip when run-sweep.sh or the launcher already sent a detailed notification in the last 30 minutes.
+ExecStart=/bin/sh -c 'f=__STATE_DIR__/.sweep-notified; [ -n "$$(find "$$f" -mmin -30 2>/dev/null)" ] && exit 0; notify-send -u critical -a auto-new-day "auto-new-day sweep failed" "journalctl --user -u auto-new-day-sweep; tmux attach -t AUTO-new-day"'

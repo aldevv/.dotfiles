@@ -1,7 +1,8 @@
 {
   "hooks": {
     "Stop": [
-      {"hooks": [{"type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/scripts/stop-no-operator-questions.py"}]}
+      {"hooks": [{"type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/scripts/stop-no-operator-questions.py"}]},
+      {"hooks": [{"type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/scripts/inbox-hook.py", "timeout": 5}]}
     ],
     "SessionStart": [
       {"matcher": "startup|resume|clear|compact", "hooks": [
@@ -9,6 +10,14 @@
         {"type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/scripts/session-context.py 1"},
         {"type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/scripts/session-context.py 2"}
       ]}
+    ],
+    "PreToolUse": [
+      {"matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit|mcp__.*", "hooks": [
+        {"type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/scripts/gate-hook.py pre", "timeout": 5}
+      ]}
+    ],
+    "UserPromptSubmit": [
+      {"hooks": [{"type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/scripts/gate-hook.py prompt", "timeout": 5}]}
     ]
   }
 }

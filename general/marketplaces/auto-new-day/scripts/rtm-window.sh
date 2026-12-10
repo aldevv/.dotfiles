@@ -168,7 +168,7 @@ fi
 STATUS_SIDE="${BODY_FILE%.body.md}.status.md"
 READ_SIDE=""
 [ -f "$STATUS_SIDE" ] && READ_SIDE=" The sweep status table and recommended actions are in $STATUS_SIDE."
-END_NOTE=" End your report, and any later answer that changes the picture, with exactly this as the last thing: one line, ✅ Can merge or ⛔ Can’t merge: <why>, then a markdown table with the header row Blocked | Unblock and one data row (Blocked: no, or yes plus what and who owns it; Unblock: the concrete action and who takes it, or n/a), every cell under 30 characters."
+END_NOTE=" End your report with the closing block from ~/.claude/skills/report/references/format.md (own-work kind; layout in format-example.md next to it), printed once. On a later answer that changes the merge state, end with just the fresh Merge: line."
 VERIFY_NOTE="$READ_SIDE$END_NOTE Keep the run-and-verify page at $BODY_FILE current: whenever you commit or verify something, rewrite its How to run and verify section (where, setup, the exact commands with an expect line holding what you actually saw, how to see the old behavior on the base commit, what is not verified and why) and leave everything from the --- line down untouched."
 
 # Left pane command.

@@ -30,12 +30,12 @@ Both are SHORT and both lead with a machine-readable marker.
 
 ## 2. The marker (leads every `summary`)
 
-### Review finding → `[<SEVERITY> <evidence> ✓N]`
-- `<SEVERITY>` ∈ `BLOCKER` / `MAJOR` / `MINOR` / `NIT`, `<evidence>` is the evidence level, and `✓N`
-  is the verifier count with its per-level breakdown. Definitions, minimums, and what to report or
-  skip live in `~/.claude/rules/review.md` (sections "What to report, what to skip" and "Evidence
-  level and verification count"); do not restate them here. `✓0` only for a trivial nit.
-- Example: `[MAJOR cited ✓2] users(search:{email}) not in the vendor's documented schema`.
+### Review finding → `[<SEVERITY> <evidence>]`
+- `<SEVERITY>` ∈ `BLOCKER` / `MAJOR` / `MINOR` / `NIT`, `<evidence>` is the evidence level. The note body ends
+  with `checked: <evidence file, doc link, or file:line hops>`. Definitions, minimums, and what to
+  report or skip live in `~/.claude/rules/review.md` (sections "What to report, what to skip" and
+  "Evidence level and what was checked"); do not restate them here.
+- Example: `[MAJOR cited] users(search:{email}) not in the vendor's documented schema`.
 - **Headline = the defect in ONE concrete phrase, like a bug title.** Name the thing that is
   wrong; do not narrate how you found it or hedge whether it counts. `GrantableTo contains a
   non-principal resource type` — NOT `the entitlements are GrantableTo role and Grants() emits
@@ -53,7 +53,7 @@ Both are SHORT and both lead with a machine-readable marker.
 ### Own-work status note → `[<STATUS>· <evidence>]`
 - `<STATUS>` ∈ `FIXED` / `PARTIAL` / `DEFERRED` / `NEEDS-VERIFY` / `RISK`.
 - `<evidence>` = evidence level that the change is correct / the bug is fixed, per
-  `~/.claude/rules/review.md` ("Evidence level and verification count"). Use the per-symptom level
+  `~/.claude/rules/review.md` ("Evidence level and what was checked"). Use the per-symptom level
   from `fix-bug` when present.
 - Add a severity tag `(RISK: <BLOCKER|MAJOR|MINOR>)` ONLY when the note is flagging a regression /
   risk the reviewer must weigh; ordinary "did X" notes carry no severity.

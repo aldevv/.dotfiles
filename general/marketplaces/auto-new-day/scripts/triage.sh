@@ -7,6 +7,7 @@
 #   resume <path-to-manifest-copied-into-today's-date-dir>
 #   skip <one-line reason>
 #   discard <case-name> <one-line detail>
+#   defer blocked-by <KEY>   (inprogress only, from --relations)
 #
 # Called from SKILL.md Steps 7.1 / 7b.1 / 7c.1 per candidate. Replaces
 # the inline discard + resume walk with one deterministic script call.
@@ -53,6 +54,9 @@ LINEAR_STATUS=""
 LINEAR_ASSIGNEE=""
 ME_LINEAR=""
 FORCE=0
+RELATIONS=""
+UPDATED_AT=""
+MARKER_MAX_AGE_DAYS=14
 STATE_DIR="${AUTO_NEW_DAY_STATE_DIR:-$HOME/.local/state/auto-new-day}"
 STATE_JSON="$STATE_DIR/state.json"
 DATES_DIR="$STATE_DIR/dates"
@@ -77,9 +81,14 @@ Options:
   --dates-dir <path>      Path to dates dir   (default <state_dir>/dates)
   --today <YYYY-MM-DD>    Override "today"    (default: today's date)
   --force                 Bypass discard+resume; always emit "dispatch"
+  --relations <file>      JSON {blockedBy: [{key, statusType?, prs: [{url, state}]}],
+                          parent: {key, prs: [...]}}; an unresolved blocker or a parent
+                          with an open PR defers an inprogress item
+  --updated-at <iso>      Ticket/PR updatedAt; a fallback marker older than this is ignored
+  --marker-max-age-days N Ignore fallback markers (state_dir/markers) older than N days (default 14)
 
 Exit codes:
-  0    normal (one of dispatch|resume|skip|discard)
+  0    normal (one of dispatch|resume|skip|discard|defer)
   1    bad args / missing deps
 EOF
 }
@@ -98,6 +107,9 @@ while [ $# -gt 0 ]; do
     --dates-dir)       DATES_DIR="${2:-}";        shift 2 ;;
     --today)           TODAY="${2:-}";            shift 2 ;;
     --force)           FORCE=1;                    shift 1 ;;
+    --relations)       RELATIONS="${2:-}";        shift 2 ;;
+    --updated-at)      UPDATED_AT="${2:-}";       shift 2 ;;
+    --marker-max-age-days) MARKER_MAX_AGE_DAYS="${2:-}"; shift 2 ;;
     -h|--help)         usage; exit 0 ;;
     *) echo "triage.sh: unknown arg: $1" >&2; exit 1 ;;
   esac
@@ -109,6 +121,13 @@ case "$BUCKET" in
 esac
 [ -n "$KEY" ] || { echo "triage.sh: --key is required" >&2; exit 1; }
 command -v jq >/dev/null 2>&1 || { echo "triage.sh: jq missing" >&2; exit 1; }
+[[ "$MARKER_MAX_AGE_DAYS" =~ ^[0-9]+$ ]] || { echo "triage.sh: --marker-max-age-days must be a number" >&2; exit 1; }
+if [ -n "$RELATIONS" ] && ! jq -e 'type == "object"' "$RELATIONS" >/dev/null 2>&1; then
+  echo "triage.sh: --relations must be a readable JSON object: $RELATIONS" >&2; exit 1
+fi
+if [ -n "$UPDATED_AT" ] && ! date -d "$UPDATED_AT" >/dev/null 2>&1; then
+  echo "triage.sh: --updated-at is not a date: $UPDATED_AT" >&2; exit 1
+fi
 
 # --force short-circuit.
 if [ "$FORCE" = "1" ]; then
@@ -159,12 +178,24 @@ SNAPSHOT_JSON="null"
 if [ -f "$STATE_JSON" ]; then
   case "$BUCKET" in
     inreview|inprogress)
-      SNAPSHOT_JSON=$(jq --arg t "$KEY" '.tickets[$t].dispatch.snapshot // null' "$STATE_JSON" 2>/dev/null || echo "null")
+      SNAPSHOT_JSON=$(jq --arg t "$KEY" '(.items[$t] // .tickets[$t]).dispatch.snapshot // null' "$STATE_JSON" 2>/dev/null || echo "null")
       ;;
     inreview-others)
       SNAPSHOT_JSON=$(jq --arg u "$PR_URL" '.reviewedPRs[$u].dispatch.snapshot // null' "$STATE_JSON" 2>/dev/null || echo "null")
       ;;
   esac
+fi
+
+IS_FALLBACK_MARKER=0
+case "$MARKER_PATH" in "$STATE_DIR/markers/"*) IS_FALLBACK_MARKER=1 ;; esac
+if [ "$IS_FALLBACK_MARKER" = 1 ] && [ -f "$MARKER_PATH" ]; then
+  marker_epoch=$(stat -c %Y "$MARKER_PATH")
+  stale_epoch=$(( $(date +%s) - MARKER_MAX_AGE_DAYS * 86400 ))
+  updated_epoch=0
+  [ -n "$UPDATED_AT" ] && updated_epoch=$(date -d "$UPDATED_AT" +%s)
+  if [ "$marker_epoch" -lt "$stale_epoch" ] || [ "$marker_epoch" -lt "$updated_epoch" ]; then
+    MARKER_PATH="$MARKER_PATH.ignored-stale"
+  fi
 fi
 
 # Fetch gh pr view once, cache. Empty string when no PR_URL or fetch fails.
@@ -176,6 +207,26 @@ fi
 emit_dispatch() { echo "dispatch"; exit 0; }
 emit_resume() { echo "resume $1"; exit 0; }
 emit_skip() { echo "skip $1"; exit 0; }
+
+# inreview-others: a prior sweep already reviewed this PR head. Applies only
+# where the marker is missing or abandoned, which would otherwise re-dispatch.
+skip_if_reviewed_locally() {
+  [ "$BUCKET" = "inreview-others" ] && [ -n "$PR_JSON" ] && [ -d "$DATES_DIR" ] || return 0
+  local cur_sha reviewed_sha d m
+  cur_sha=$(echo "$PR_JSON" | jq -r '.headRefOid // ""')
+  [ -n "$cur_sha" ] || return 0
+  for d in $(ls -1 "$DATES_DIR" 2>/dev/null | sort -r); do
+    [ "$d" = "$TODAY" ] && continue
+    m="$DATES_DIR/$d/dispatch/$MANIFEST_BASE.done.json"
+    [ -f "$m" ] || continue
+    reviewed_sha=$(echo "$SNAPSHOT_JSON" | jq -r '.branchSha // .sha // ""')
+    [ -n "$reviewed_sha" ] || reviewed_sha=$(jq -r '.hunkArgs.diffRange // "" | split("..") | last // "" | ltrimstr(".")' "$m")
+    if [ -n "$reviewed_sha" ] && [[ "$cur_sha" == "$reviewed_sha"* || "$reviewed_sha" == "$cur_sha"* ]]; then
+      emit_skip "reviewed-locally no new commits since $d (${cur_sha:0:8})"
+    fi
+    return 0
+  done
+}
 
 emit_discard() {
   local case_name="$1" detail="$2"
@@ -282,14 +333,33 @@ if [ "$BUCKET" = "inreview-others" ] && [ -n "$PR_JSON" ] && [ "${MAX_PR_AGE_DAY
 fi
 
 # ------------------------------------------------------------------
+# Dependency defer (inprogress only): an unresolved blockedBy ticket, or a
+# parent with an open PR, means this item would build on an unmerged base.
+# ------------------------------------------------------------------
+if [ "$BUCKET" = "inprogress" ] && [ -n "$RELATIONS" ]; then
+  blocker=$(jq -r '
+    def resolved: ((.statusType // "") | test("^(completed|canceled)$"))
+                  or (((.prs // []) | length) > 0 and all(.prs[]; .state == "MERGED"));
+    ([.blockedBy[]? | select(resolved | not) | .key]
+     + [.parent | select(. != null) | select(any(.prs[]?; .state == "OPEN")) | .key])
+    | first // empty' "$RELATIONS")
+  if [ -n "$blocker" ]; then
+    echo "defer blocked-by $blocker"
+    exit 0
+  fi
+fi
+
+# ------------------------------------------------------------------
 # Marker + is-abandoned check
 # ------------------------------------------------------------------
 
 if [ ! -f "$MARKER_PATH" ]; then
+  skip_if_reviewed_locally
   emit_dispatch
 fi
 
 if "$SCRIPTS_DIR/marker.sh" is-abandoned "$MARKER_PATH" "$REPO_DIR" "$BRANCH" 2>/dev/null; then
+  skip_if_reviewed_locally
   emit_dispatch
 fi
 

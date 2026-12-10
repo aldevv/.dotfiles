@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Fake gh for tests: serves JSON from $FAKE_GH_DIR, applies --jq like gh does.
+set -uo pipefail
+dir="${FAKE_GH_DIR:?FAKE_GH_DIR not set}"
+echo "gh $*" >>"$dir/calls.log"
+jq_expr=""; args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --jq) jq_expr="$2"; shift 2 ;;
+    *) args+=("$1"); shift ;;
+  esac
+done
+case "${args[0]} ${args[1]:-}" in
+  "api user")    file="$dir/user.json" ;;
+  "search prs")  if printf '%s\n' "${args[@]}" | grep -qx -- '--review-requested'; then file="$dir/search-review.json"; else file="$dir/search-author.json"; fi ;;
+  "pr view")     file="$dir/pr-view/$(sed -E 's#^https?://[^/]+/##; s#/pull/#-#; s#/#-#g' <<<"${args[2]}").json" ;;
+  *) echo "fake gh: unsupported: ${args[*]}" >&2; exit 1 ;;
+esac
+[ -f "$file" ] || { echo "fake gh: no fixture $file" >&2; exit 1; }
+if [ -n "$jq_expr" ]; then jq -r "$jq_expr" "$file"; else cat "$file"; fi

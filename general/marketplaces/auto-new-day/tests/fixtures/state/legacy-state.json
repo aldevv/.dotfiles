@@ -1,0 +1,20 @@
+{
+  "ABC-10": {"lastCheckedAt": "2020-01-01T00:00:00Z", "state": "inreview-quiet", "note": "old top-level shape"},
+  "ABC-11": {"lastCheckedAt": "2099-01-01T00:00:00Z", "state": "followup", "note": "top-level, still recent"},
+  "ABC-12": {"lastCheckedAt": "2020-01-02T00:00:00Z", "state": "older top-level"},
+  "lastSweepAt": "2026-01-15T06:10:00Z",
+  "tickets": {
+    "ABC-12": {"lastCheckedAt": "2099-01-01T00:00:00Z", "state": "left-active-status", "note": "moved on"},
+    "ABC-13": {"lastCheckedAt": "2099-01-01T00:00:00Z", "state": "dispatched", "prUrl": "https://github.com/acme/repo-x/pull/13"},
+    "ABC-14": {"lastCheckedAt": "2099-01-01T00:00:00Z", "state": "followup", "bucket": "inprogress"}
+  },
+  "items": {
+    "ABC-14": {"bucket": "inprogress", "state": "followup", "lastCheckedAt": "2099-01-02T00:00:00Z", "markerPath": "/w/repo-y/.inprogress/ABC-14.md"}
+  },
+  "reviewedPRs": {
+    "https://github.com/acme/repo-a/pull/1": "2020-01-01T00:00:00Z",
+    "https://github.com/acme/repo-a/pull/2": {"lastReviewState": "CLEARED-PR-MERGED", "lastCheckedAt": "2020-01-01T00:00:00Z"},
+    "https://github.com/acme/repo-a/pull/3": {"lastReviewState": "DISPATCHED", "dispatchedAt": "2020-01-01T00:00:00Z"},
+    "https://github.com/acme/repo-a/pull/4": {"lastReviewState": "CLEARED-APPROVER-APPROVED", "lastCheckedAt": "2099-01-01T00:00:00Z"}
+  }
+}

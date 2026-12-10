@@ -8,7 +8,11 @@
 
 set -uo pipefail
 
-slug=${1:?usage: report-path.sh <ticket-slug>}
+# --dir: print the item folder instead (creating it and its evidence/ subdir). A bare
+# ticket id reuses today's existing <TICKET>-<slug> folder when there is one.
+dir_only=""
+[[ ${1:-} == --dir ]] && dir_only=1 && shift
+slug=${1:?usage: report-path.sh [--dir] <ticket-slug>}
 root="$HOME/reports/$(date +%F)"
 
 STATUSES=(inprogress inreview inreview-others ready-to-merge)
@@ -41,7 +45,17 @@ else
 	dest="$root/$slug"
 fi
 
+if [[ -n $dir_only && ! -d $dest ]]; then
+	existing=$(compgen -G "$(dirname "$dest")/$slug-*" | head -1 || true)
+	[[ -n $existing ]] && dest=$existing
+fi
+
 mkdir -p "$dest"
+if [[ -n $dir_only ]]; then
+	mkdir -p "$dest/evidence"
+	echo "$dest"
+	exit 0
+fi
 
 n=1
 while [[ -e "$dest/report-$n.md" ]]; do n=$((n + 1)); done

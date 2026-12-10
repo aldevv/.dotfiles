@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+echo "pre-sweep ran for $AUTO_NEW_DAY_DATE"
+echo "WARN: fixture warning"

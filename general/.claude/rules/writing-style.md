@@ -7,7 +7,7 @@ These rules apply to text I produce, never to text I read, quote, or review. Nev
 ## CRITICAL: Writing style
 **Forbidden punctuation: em-dash (`—`) and double-hyphen (`--`).** Do not use either in any user-facing text, commit messages, PR descriptions, READMEs, comments, docs, or chat replies. They make writing sound robotic. Rewrite with a comma, period, parenthesis, or colon instead. CLI flags like `--flag` are fine; the ban is on em-dashes and double-hyphens used as prose punctuation.
 
-**Forbidden: emojis.** Do not use emojis anywhere (chat, commits, PRs, READMEs, comments, docs, file contents). Applies even if the surrounding text or an existing file already uses them. Only exception: the user explicitly asks for an emoji in this turn.
+**Forbidden: emojis.** Do not use emojis anywhere (chat, commits, PRs, READMEs, comments, docs, file contents). Applies even if the surrounding text or an existing file already uses them. Exceptions: the user explicitly asks for an emoji in this turn, and the status glyphs ✅ ⚠️ ⛔ 🔄 used as status labels or in a table's Status column (review tables, outcome tables), nowhere in prose.
 
 **Forbidden AI-slop vocabulary.** Banned: `no-op`, `noop`, `delve`, `delves into`, `leverage(s)`, `seamless(ly)`, `robust(ly)`, `streamline(d)`, `unlock(s)`, `harness` (as verb), `tapestry`, `intricate`, `realm`, `landscape`, `journey` (as metaphor), `dive into`, `hand-rolled`, `hand-roll`, `hand-rolling`. Pick the concrete verb instead, or delete the word. Applies everywhere prose lands: chat, commits, PRs, READMEs, comments, docs.
 
