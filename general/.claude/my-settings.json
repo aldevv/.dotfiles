@@ -134,6 +134,15 @@
             "command": "test -x \"$HOME/.claude/hooks/pay-guard.sh\" && exec \"$HOME/.claude/hooks/pay-guard.sh\"; exit 0"
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/format-pdf-refresh.sh"
+          }
+        ]
       }
     ],
     "Notification": [
