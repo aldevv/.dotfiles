@@ -1,7 +1,7 @@
 ---
 name: create-study-plan
-description: Build study materials for a certification/exam or course URL: download the official study guide, extract domain weightings, optionally find a recommended course, and generate a README dossier, study-plan.md, and per-domain lesson packs. Triggers: /create-study-plan, "create a study plan for <X>", "study for <cert>", or a course URL paired with study intent.
-argument-hint: [<course-url>] [<cert-name-or-code>] [output-dir]
+description: "Build study materials for a certification/exam or course URL: download the official study guide, extract domain weightings, optionally find a recommended course, and generate a README dossier, study-plan.md, and per-domain lesson packs. Triggers: /create-study-plan, \"create a study plan for <X>\", \"study for <cert>\", or a course URL paired with study intent."
+argument-hint: "[<course-url>] [<cert-name-or-code>] [output-dir]"
 ---
 
 # create-study-plan

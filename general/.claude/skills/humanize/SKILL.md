@@ -1,6 +1,6 @@
 ---
-name: humanize
-description: Rewrite a drafted message (PR/MR comment, ticket/issue comment, chat reply, short note) so it reads like a person wrote it, not an LLM: shorter, plainer, cohesive. Triggers on "/humanize", "humanize this", "make this sound human", "make this less robotic", "this sounds like an LLM", "shorten this comment", "simplify this reply", "tighten this up", or when another skill needs a final style pass on a drafted body before showing or posting it. Works on any short human-facing text: PR/MR comments, Linear/Jira/GitHub issue comments, Slack-style replies, commit-message bodies, brief status updates. Not for long-form docs, READMEs, or formal writing, those want plain-language editing, not slack-voice compression.
+name: "humanize"
+description: "Rewrite a drafted message (PR/MR comment, ticket/issue comment, chat reply, short note) so it reads like a person wrote it, not an LLM: shorter, plainer, cohesive. Triggers on \"/humanize\", \"humanize this\", \"make this sound human\", \"make this less robotic\", \"this sounds like an LLM\", \"shorten this comment\", \"simplify this reply\", \"tighten this up\", or when another skill needs a final style pass on a drafted body before showing or posting it. Works on any short human-facing text: PR/MR comments, Linear/Jira/GitHub issue comments, Slack-style replies, commit-message bodies, brief status updates. Not for long-form docs, READMEs, or formal writing, those want plain-language editing, not slack-voice compression."
 ---
 
 # humanize
