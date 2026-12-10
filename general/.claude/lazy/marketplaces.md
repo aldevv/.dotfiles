@@ -5,7 +5,7 @@
 ## Layout
 
 - **`~/marketplaces/auto-new-day/`** — generic morning-triage engine. A **symlink** into dotfiles (`~/.dotfiles/general/marketplaces/auto-new-day`), so edits are tracked + synced. Marketplace name `auto-new-day`, plugin `auto-new-day` (skills: `new-day` engine, `impl` generic worker, `fix-bug`, `pr-code-review`). Ships the sweep/dispatch scripts, systemd templates, and a built-in GitHub `default.json` profile.
-- **`~/marketplaces/flow/`**: personal plugin `flow` (skills `create-work-hooks`, `claude-best-practices`, plus the audit agents). Private, so it lives in the `personal` submodule: a symlink into `~/.dotfiles/personal/marketplaces/flow` (stow-style). Commit there; `sync-dotfiles` pushes it with the submodule. The `personal` `.gitignore` ignores `*.json` except under `marketplaces/`.
+- **`~/marketplaces/flow/`**: personal plugin `flow` (skills `create-work-hooks`, `claude-best-practices`, `claude-dev`, `sync`, plus the audit agents). Private, so it lives in the `personal` submodule: a symlink into `~/.dotfiles/personal/marketplaces/flow` (stow-style). Commit there; `sync-dotfiles` pushes it with the submodule. The `personal` `.gitignore` ignores `*.json` except under `marketplaces/`. Every change to it ends with `/flow:sync`, so all machines get it.
 - A **private domain pack** can layer on top: its own single-plugin marketplace that declares `dependencies: ["auto-new-day@auto-new-day"]` and ships only its profile + specialized skills. Such a pack lives directly under `~/marketplaces/` (a git clone, not a dotfiles symlink, since it can't go in public dotfiles). Keep its project-specific operational notes out of this global file — they belong in that project's own scope.
 
 ## auto-new-day generics (the sweep)
