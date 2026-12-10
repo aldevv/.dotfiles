@@ -1,0 +1,206 @@
+#!/usr/bin/env bash
+# List, stop and restore Claude Code sessions. Stopped sessions are recorded so they can be resumed later.
+set -euo pipefail
+
+config_dir=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
+state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/claude-sessions
+stopped_file=$state_dir/stopped.tsv
+claude_cmd="claude --dangerously-skip-permissions"
+TAB=$'\t'
+
+usage() {
+	cat <<EOF
+usage: claude-sessions [command] [args]
+
+  ls                      running sessions (default)
+  stop <all|sel...>       record and stop sessions (sel: # from ls, pid, or session id prefix)
+  saved                   stopped sessions you can restore
+  restore <all|sel...>    reopen saved sessions in new tmux windows (sel: # from saved, or id prefix)
+  forget <all|sel...>     drop entries from the saved list
+
+The session that runs this command is never stopped.
+EOF
+}
+
+# print message to stderr and exit non-zero
+die() {
+	echo "claude-sessions: $1" >&2
+	exit 1
+}
+
+# $1=session id; prints the title Claude gave the conversation, or nothing
+title_for() {
+	local sid=$1 file
+	file=$(find "$config_dir/projects" -maxdepth 2 -name "$sid.jsonl" -print -quit 2>/dev/null)
+	[[ -n $file ]] || return 0
+	grep -E '"type":"(custom-title|ai-title)"' "$file" | tail -1 | jq -r '.customTitle // .aiTitle // empty' 2>/dev/null || true
+}
+
+# prints "<pid> <MB used by the pid plus all its children>" for every process
+tree_mem() {
+	ps -eo pid=,ppid=,rss= | awk '
+		{ parent[$1] = $2; rss[$1] = $3 }
+		END {
+			for (p in rss) { q = p; while ((q in parent) && q > 1) { total[q] += rss[p]; q = parent[q] } }
+			for (p in total) printf "%d %d\n", p, total[p] / 1024
+		}'
+}
+
+ancestors() {
+	local p=$$
+	while [[ $p -gt 1 ]]; do
+		echo "$p"
+		p=$(ps -o ppid= -p "$p" | tr -d ' ')
+	done
+}
+
+# one row per running interactive session: pid, session id, cwd, tmux pane id, status, name.
+# Empty fields become "-" because read collapses consecutive tabs.
+live_sessions() {
+	local f
+	for f in "$config_dir"/sessions/*.json; do
+		[[ -f $f ]] || continue
+		jq -r 'select(.kind == "interactive")
+			| [.pid, .sessionId, .cwd, ((.tmux // "-") | sub("^.*\\."; "")), (.status // "-"), (.name // "-")]
+			| @tsv' "$f" 2>/dev/null || true
+	done | while IFS=$TAB read -r pid rest; do
+		if kill -0 "$pid" 2>/dev/null; then printf '%s\t%s\n' "$pid" "$rest"; fi
+	done | sort -n
+}
+
+# $1=rows, $2=column holding the session id, rest=selectors ("all", a short number for the row
+# position, or a pid / session id prefix); prints the matching rows
+pick() {
+	local rows=$1 id_col=$2 sel match
+	shift 2
+	if [[ ${1:-} == all ]]; then
+		printf '%s\n' "$rows"
+		return
+	fi
+	for sel in "$@"; do
+		match=$(awk -F'\t' -v s="$sel" -v c="$id_col" '
+			(s ~ /^[0-9]+$/ && length(s) < 4) ? NR == s : ($1 == s || index($c, s) == 1)' <<<"$rows")
+		[[ -n $match ]] || die "nothing matches '$sel'"
+		[[ $(wc -l <<<"$match") -eq 1 ]] || die "'$sel' matches more than one session"
+		printf '%s\n' "$match"
+	done
+}
+
+# $1=session id; removes it from the saved list
+drop() {
+	[[ -f $stopped_file ]] || return 0
+	local kept
+	kept=$(awk -F'\t' -v s="$1" '$2 != s' "$stopped_file")
+	printf '%s' "${kept:+$kept$'\n'}" >"$stopped_file"
+}
+
+# $1=session id, $2=cwd, $3=title; adds it to the saved list, replacing an older entry
+remember() {
+	mkdir -p "$state_dir"
+	drop "$1"
+	printf '%s\t%s\t%s\t%s\n' "$(date +%F_%H:%M)" "$1" "$2" "${3//$TAB/ }" >>"$stopped_file"
+}
+
+cmd_ls() {
+	local -A mem_of
+	local p m i=0 pid sid cwd pane status name target title
+	while read -r p m; do mem_of[$p]=$m; done < <(tree_mem)
+	{
+		echo "#${TAB}PID${TAB}STATUS${TAB}MEM${TAB}TMUX${TAB}TITLE${TAB}DIR"
+		while IFS=$TAB read -r pid sid cwd pane status name; do
+			i=$((i + 1))
+			target=$(tmux display-message -p -t "$pane" '#S:#I.#P' 2>/dev/null || echo -)
+			title=$(title_for "$sid")
+			title=${title:-$name}
+			printf '%s\t%s\t%s\t%sM\t%s\t%.50s\t%s\n' "$i" "$pid" "$status" "${mem_of[$pid]:-?}" "$target" "$title" "${cwd/#$HOME/\~}"
+		done < <(live_sessions)
+	} | column -t -s "$TAB"
+}
+
+cmd_stop() {
+	[[ $# -gt 0 ]] || die "stop what? pass 'all' or selectors from 'ls'"
+	local chosen pid sid cwd pane status name title p
+	chosen=$(pick "$(live_sessions)" 2 "$@")
+	local -A is_self
+	for p in $(ancestors); do is_self[$p]=1; done
+	local stopped=()
+	while IFS=$TAB read -r pid sid cwd pane status name; do
+		[[ -n $pid ]] || continue
+		if [[ -n ${is_self[$pid]:-} ]]; then
+			echo "skipped $pid (this session)"
+			continue
+		fi
+		title=$(title_for "$sid")
+		title=${title:-$name}
+		remember "$sid" "$cwd" "$title"
+		kill -TERM "$pid"
+		stopped+=("$pid")
+		echo "stopped $pid  $title"
+	done <<<"$chosen"
+	# give them a few seconds to exit, then report any that didn't
+	for _ in 1 2 3 4 5; do
+		local alive=()
+		for p in "${stopped[@]}"; do kill -0 "$p" 2>/dev/null && alive+=("$p"); done
+		[[ ${#alive[@]} -eq 0 ]] && return
+		sleep 1
+	done
+	echo "still running: ${alive[*]} (try kill -KILL)" >&2
+	return 1
+}
+
+cmd_saved() {
+	[[ -s $stopped_file ]] || {
+		echo "nothing saved"
+		return
+	}
+	{
+		echo "#${TAB}STOPPED${TAB}TITLE${TAB}DIR${TAB}SESSION"
+		awk -F'\t' -v home="$HOME" '{ d = $3; sub("^" home, "~", d); printf "%d\t%s\t%.50s\t%s\t%s\n", NR, $1, $4, d, $2 }' "$stopped_file"
+	} | column -t -s "$TAB"
+}
+
+cmd_restore() {
+	[[ $# -gt 0 ]] || die "restore what? pass 'all' or selectors from 'saved'"
+	tmux has-session 2>/dev/null || die "no tmux server running"
+	local chosen live when sid cwd title pane
+	chosen=$(pick "$(cat "$stopped_file" 2>/dev/null || true)" 2 "$@")
+	live=$(live_sessions | cut -f2)
+	while IFS=$TAB read -r when sid cwd title; do
+		[[ -n $sid ]] || continue
+		if grep -qxF "$sid" <<<"$live"; then
+			echo "already running: $title"
+			drop "$sid"
+			continue
+		fi
+		pane=$(tmux new-window -d -P -F '#{session_name}:#{window_index}' -c "$cwd")
+		tmux send-keys -t "$pane" "$claude_cmd --resume $sid" C-m
+		drop "$sid"
+		echo "restored $title -> $pane"
+		# starting many sessions at once pins the CPU, so space them out
+		sleep 1
+	done <<<"$chosen"
+}
+
+cmd_forget() {
+	[[ $# -gt 0 ]] || die "forget what? pass 'all' or selectors from 'saved'"
+	local chosen when sid rest
+	chosen=$(pick "$(cat "$stopped_file" 2>/dev/null || true)" 2 "$@")
+	while IFS=$TAB read -r when sid rest; do
+		[[ -n $sid ]] && drop "$sid" && echo "forgot $sid"
+	done <<<"$chosen"
+}
+
+cmd=${1:-ls}
+[[ $# -gt 0 ]] && shift
+case $cmd in
+ls) cmd_ls ;;
+stop) cmd_stop "$@" ;;
+saved) cmd_saved ;;
+restore) cmd_restore "$@" ;;
+forget) cmd_forget "$@" ;;
+-h | --help | help) usage ;;
+*)
+	usage >&2
+	exit 1
+	;;
+esac

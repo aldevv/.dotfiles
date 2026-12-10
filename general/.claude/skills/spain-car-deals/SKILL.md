@@ -1,7 +1,7 @@
 ---
 name: spain-car-deals
-description: Find the best current used-car deals in Spain (default Madrid) for a hybrid or electric SUV within a budget (default max 30,000 EUR). Searches the ranked Spanish used-car sites, filters by fuel, body, price and km rules, compares cash prices against market medians and new-car prices, and returns a ranked deal table with links. Triggers on "/spain-car-deals", "find me car deals in Spain", "search used cars Madrid", "check coches.net / flexicar / toyota ocasion for deals", "any good used hybrid SUV deals", "re-run the car search", "install/set up the daily car search on this machine". Use this over `investigate` for any Spanish used-car listing or deal hunt. Not for selling a car or for car advice outside Spain.
-argument-hint: "[install | daily] [max-price EUR, default 30000] [province, default madrid] [model filter, optional e.g. rav4]"
+description: Find the best current used-car deals in Spain (default Madrid) for a hybrid or electric SUV within a budget (default max 22,000 EUR). Searches the ranked Spanish used-car sites, filters by fuel, body, price and km rules, compares cash prices against market medians and new-car prices, and returns a ranked deal table with links. Triggers on "/spain-car-deals", "find me car deals in Spain", "search used cars Madrid", "check coches.net / flexicar / toyota ocasion for deals", "any good used hybrid SUV deals", "re-run the car search", "install/set up the daily car search on this machine". Use this over `investigate` for any Spanish used-car listing or deal hunt. Not for selling a car or for car advice outside Spain.
+argument-hint: "[install | daily] [max-price EUR, default 22000] [province, default madrid] [model filter, optional e.g. rav4]"
 ---
 
 # spain-car-deals
@@ -10,7 +10,7 @@ Live search of Spanish used-car sites for the best hybrid/EV SUV deal, scored ag
 
 **Install** (`install` argument): run `scripts/install.sh` to set up the daily schedule on this machine (copies `references/systemd/` units, enables `spain-car-deals.timer`, turns on linger, warns if the personal-manage Gmail profile is missing). Then stop.
 
-**Daily mode** (`daily` argument): run unattended by `scripts/daily.sh` (systemd timer `spain-car-deals.timer`, every morning; set up with `install`). Same steps, but never ask questions, and finish by writing the report files in Step 5; the script emails them.
+**Daily mode** (`daily` argument): run unattended by `scripts/daily.sh` (systemd timer `spain-car-deals.timer`, every morning; set up with `install`). Same steps, but never ask questions, and finish by writing the report files in Step 5; the script emails them. Run every subagent with `run_in_background: false` (all in one message so they still run in parallel): `claude -p` exits when the turn ends, so a run that waits on background agents never writes the report (happened 2026-12-01).
 
 Cache: `scripts/cache.py` (state in `~/.cache/spain-car-deals/listings.json`, entries pruned after 30 days unseen) keeps every evaluated listing so a run only opens detail pages for listings that are new or whose card price/km changed.
 
@@ -20,7 +20,8 @@ Cache: `scripts/cache.py` (state in `~/.cache/spain-car-deals/listings.json`, en
 - Body: SUV / crossover.
 - Price: cash price ("al contado") at or below the max. Never rank by a financed price.
 - Km: Toyota, Lexus, Honda may exceed 100k km (Toyota/Lexus up to about 150k, Honda up to about 120k, both with full official service history). **Every other brand: hard max 100,000 km.** Any brand: flag more than 20k km per year of age.
-- Brand preference: Toyota first, then Lexus/Honda, then others only if clearly the better deal.
+- Brand: any brand, ranked purely on how good the deal is (Toyota, Lexus, Honda, Kia, Hyundai, Mazda, others). The fuel rule still applies, so Mazda only counts as a full hybrid or PHEV (CX-30 / CX-5 "e-Skyactiv" are MHEV, reject them). On a tie, prefer Toyota, then Lexus/Honda, for resale.
+- Benchmark deal (the buyer's favourite, would have bought it, now sold): Toyota C-HR 1.8 125H Active 2022, 64,693 km, 18,990 EUR cash, dealer, 1 owner, official service history, ex-renting. Rank highest whatever matches it: a 2021+ full-hybrid SUV around 60 to 70k km with history, priced well under its model's median.
 
 ## Step 1: Load the brief
 
@@ -37,7 +38,7 @@ One web search for current promos (e.g. "black friday coches segunda mano <year>
 Use the URLs from the brief's "Where to search" table, substituting price and province from arguments (Spoticar, Das WeltAuto and other extra sites are in `references/sites-detail.md` section 1). If a model filter was given, search only that model. Order: coches.net (per target model), Toyota Ocasion, Autocasion, Autohero, Clicars, Flexicar/OcasionPlus, Spoticar/Das WeltAuto for non-Toyota, A Car For You, Wallapop last.
 
 - Try WebFetch first. If it returns a block, captcha, or empty JavaScript shell, switch to the Playwright browser tools (snapshot, then read listing cards). If both fail, record the site as `NOT SEARCHED: <reason>`, never silently skip it. Clicars, AutoScout24 and Milanuncios blocked automated clients when the brief was written: try each once with the browser, then move on.
-- Fan out with parallel subagents when searching more than 3 sites; give each the buyer rules above and the thresholds table, and ask for rows: model, version, year, km, cash price, financed price if shown, seller, location, warranty, URL.
+- Fan out with parallel subagents when searching more than 3 sites; give each the buyer rules above and the thresholds table, and ask for rows: model, version, year, km, cash price, financed price if shown, seller, location, warranty, URL, photo URL (the listing's main image, from the card or detail page).
 - For each listing capture the cash price. If only a financed price is shown (Flexicar, OcasionPlus, many dealer ads), mark it and estimate cash (Flexicar about +2,300 EUR, OcasionPlus about +10%, Clicars about +10%) until confirmed.
 
 Site access notes (learned on the first run, 2026-11):
@@ -89,15 +90,19 @@ For each surviving listing:
 
 Lead with the verdict line: how many sites searched, which were NOT SEARCHED and why, and the single best deal.
 
-Then one table, best first:
+Then two tables, best first in each. `Seen` is `times_shown` from `cache.py check` (number of reports the car has been in, counting today):
 
-| # | Model / version | Year | Km | Cash price | vs market | Seller / site | Warranty | Why / flags | Link |
+1. **Fresh deals**: cars with `Seen` 1 or 2.
+2. **Still around**: cars with `Seen` 3 or more, so the first table stays fresh. Skip the table when empty.
+
+| # | Photo | Model / version | Year | Km | Cash price | vs market | Seller / site | Warranty | Seen | Why / flags | Link |
 
 Start each row with the status emoji from `cache.py` (the user asked for emojis here): 🆕 new, 📉 price drop (old -> new), 📈 price up, 👀 same as before, ❌ gone (from `cache.py gone`, listed at the end). The verdict line counts each (e.g. "🆕 2, 📉 1, 👀 5, ❌ 1"). Then, for the top 3, the next actions from the brief's checklist (ask cash price in writing, DGT report by plate, service history printout, hybrid check). Keep it short. No em-dashes, no emojis.
 
-In daily mode, also write two files for the mailer (`$(date +%F)` for the date):
-- `~/.cache/spain-car-deals/report-<date>.txt`: the verdict line plus the top 5 as one short line each with the link. Plain text, under about 2,000 characters (the mailer types it into Gmail).
-- `~/.cache/spain-car-deals/report-<date>.html`: the full table as a simple HTML table with clickable links.
-If nothing is new or changed and no cached deal is still listed, the txt says so in one line.
+The full report is a PDF with a photo per car (`$(date +%F)` for the date):
+- Write `~/.cache/spain-car-deals/report-<date>.html`: verdict line, both tables as simple HTML tables, clickable links, the photo as `<img src="<photo URL>" width="160">` in the Photo cell (leave it empty when no photo was found). Use print-friendly CSS (A4 landscape `@page`, small font, no page break inside a row).
+- Render it: `~/.claude/skills/spain-car-deals/scripts/report-pdf.sh ~/.cache/spain-car-deals/report-<date>.html` writes `report-<date>.pdf` next to it. Outside daily mode, open the PDF with `xdg-open`.
+
+In daily mode, also write `~/.cache/spain-car-deals/report-<date>.txt` for the mail body: the verdict line plus the top 5 fresh deals as one short line each with the link. Plain text, under about 2,000 characters (the mailer types it into Gmail). If nothing is new or changed and no cached deal is still listed, the txt says so in one line. The mailer attaches the PDF.
 
 Never contact sellers, submit forms, reserve cars, or start financing applications. Read-only browsing only.

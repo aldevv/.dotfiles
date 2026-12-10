@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Listing cache for spain-car-deals.
 
-  cache.py check CARDS.jsonl   tag each card {url, price, km, year} as new / price_drop / price_up / unchanged, with an emoji
+  cache.py check CARDS.jsonl   tag each card {url, price, km, year} as new / price_drop / price_up / unchanged, with an emoji,
+                               and "times_shown": how many reports it has been in, counting today's
   cache.py save EVALUATED.jsonl  store evaluated listings (any fields, must have url, price, km; set reported=true on report rows)
   cache.py gone CARDS.jsonl    previously reported listings missing from today's cards
   cache.py selftest
 """
+import glob
 import json
 import os
 import sys
@@ -14,6 +16,7 @@ from datetime import date
 
 CACHE = os.path.expanduser(os.environ.get("SPAIN_CAR_CACHE", "~/.cache/spain-car-deals/listings.json"))
 PRUNE_DAYS = 30
+REPORTS = os.path.join(os.path.dirname(CACHE), "report-*.*")
 
 
 def load():
@@ -62,20 +65,40 @@ def is_close_year(a, b):
 
 
 def status_of(card, cached):
-    old_price, new_price = cached.get("price"), card.get("price")
+    # compare cash when both sides have it: sites switch the card price between financed and cash
+    key = "cash" if cached.get("cash") and card.get("cash") else "price"
+    old_price, new_price = cached.get(key), card.get(key)
     if old_price is None or new_price is None or old_price == new_price:
         return "unchanged"
     return "price_drop" if new_price < old_price else "price_up"
 
 
-def tag(card, cache):
+def report_dates_by_url():
+    dates = {}
+    for path in glob.glob(REPORTS):
+        day = os.path.basename(path)[len("report-"):].rsplit(".", 1)[0]
+        if day == date.today().isoformat():
+            continue
+        with open(path, errors="ignore") as f:
+            text = f.read()
+        dates[day] = text
+    return dates
+
+
+def times_shown(urls, reports):
+    return 1 + sum(any(u in text for u in urls if u) for text in reports.values())
+
+
+def tag(card, cache, reports=None):
+    reports = reports or {}
     cached = cache.get(card["url"]) or same_car_elsewhere(card, cache)
     if cached is None:
-        return {**card, "status": "new", "emoji": EMOJI["new"]}
+        return {**card, "status": "new", "emoji": EMOJI["new"], "times_shown": times_shown([card["url"]], reports)}
+    card = {**card, "times_shown": times_shown([card["url"], cached.get("url")], reports)}
     status = status_of(card, cached)
     if status == "unchanged" and cached.get("km") == card.get("km"):
         return {**cached, **card, "status": status, "emoji": EMOJI[status]}
-    return {**card, "status": status, "emoji": EMOJI[status], "old_price": cached.get("price"), "old_km": cached.get("km")}
+    return {**card, "status": status, "emoji": EMOJI[status], "old_price": cached.get("cash") or cached.get("price"), "old_km": cached.get("km")}
 
 
 def gone(path):
@@ -88,8 +111,9 @@ def gone(path):
 
 def check(path):
     cache = load()
+    reports = report_dates_by_url()
     for card in read_jsonl(path):
-        print(json.dumps(tag(card, cache), ensure_ascii=False))
+        print(json.dumps(tag(card, cache, reports), ensure_ascii=False))
 
 
 def save(path):
@@ -126,6 +150,10 @@ def selftest():
         assert tag({"url": "other-site", "price": 90, "km": 5}, cache)["status"] == "new"
         assert tag({"url": "other-site", "price": 100, "km": 5, "model": "Kia Sportage"}, {"a": {**cache["a"], "model": "Toyota C-HR"}})["status"] == "new"
         assert is_close_year("2021-07", 2022) and not is_close_year("2019-01", 2022)
+        # a car in two earlier reports (once under a cross-post URL) is on its 3rd showing today
+        reports = {"2026-01-01": "see a here", "2026-01-02": "see other-site", "2026-01-03": "nothing"}
+        assert tag({"url": "other-site", "price": 100, "km": 5}, cache, reports)["times_shown"] == 3
+        assert tag({"url": "b", "price": 1, "km": 1}, cache, reports)["times_shown"] == 1
     print("selftest ok")
 
 

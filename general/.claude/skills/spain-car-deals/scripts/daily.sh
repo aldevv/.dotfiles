@@ -6,7 +6,8 @@ GMAIL="$HOME/.claude/skills/personal-manage/scripts/gmail.js"
 OUT="$HOME/.cache/spain-car-deals"
 TODAY=$(date +%F)
 BODY="$OUT/report-$TODAY.txt"
-TABLE="$OUT/report-$TODAY.html"
+PDF="$OUT/report-$TODAY.pdf"
+HTML="$OUT/report-$TODAY.html"
 LOG="$OUT/log-$TODAY.txt"
 
 mkdir -p "$OUT"
@@ -16,8 +17,9 @@ if [ ! -s "$BODY" ]; then
 	printf 'The daily car search wrote no report. Last output:\n\n%s\n' "$(tail -20 "$LOG")" >"$BODY"
 fi
 
+[ -s "$PDF" ] || { [ -s "$HTML" ] && "$HOME/.claude/skills/spain-car-deals/scripts/report-pdf.sh" "$HTML" >>"$LOG" 2>&1; }
 attachments=()
-[ -s "$TABLE" ] && attachments+=("$TABLE")
+[ -s "$PDF" ] && attachments+=("$PDF")
 
 export PWCORE
 PWCORE=$(ls -d "$HOME"/.npm/_npx/*/node_modules/playwright-core | tail -1)

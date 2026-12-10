@@ -44,6 +44,8 @@ Note: listing years sometimes differ between the card and the URL (seen on 4 car
 | 7 | Kia Sportage HEV 230 CV | 2022 to 2023, under 100k km (hard rule) | 24,000 to 27,000 (not re-checked) | **22,000** | 7 yr / 150k km warranty transfers. Avoid MHEV versions. Loses more value than Toyota |
 | 8 | Hyundai Tucson HEV 230 CV | 2022 to 2023, under 100k km | about 23,000 (thin data) | **21,000** | 5 yr unlimited-km warranty. Avoid MHEV |
 
+Budget change (2026-12-10): the default max is now 22,000 EUR cash and any brand counts, so RAV4 and Lexus UX rarely fit. Extra full-hybrid SUVs worth checking at this budget, no researched thresholds yet (use the live search median): Kia Niro HEV/PHEV, Hyundai Kona Hybrid, Renault Captur E-Tech / Arkana E-Tech (full hybrid only, not the 12V/48V "mild hybrid" versions), Nissan Juke Hybrid, Toyota Corolla Cross. Benchmark: the buyer's favourite was a C-HR 125H Active 2022, 64.7k km, 18,990 EUR cash from a dealer.
+
 Dropped or skip: Tesla Model Y and other EVs (48% value kept after 3 years, Tesla price cuts); Ford Kuga PHEV (battery recall); BYD; MG ZS (cheap, unproven resale); RAV4 PHEV and Suzuki Across (its twin) and new-gen CR-V e:HEV are almost always over 30k (not checked); Corolla Cross and ZR-V scarce and near or over budget; Nissan Qashqai e-Power (no residual data, middling liquidity).
 
 ## 3. Where to search (ranked)
