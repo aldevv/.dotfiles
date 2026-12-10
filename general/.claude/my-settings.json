@@ -12,7 +12,6 @@
     ],
     "deny": [],
     "ask": [
-      "Bash(git push *)",
       "Bash(gh pr comment *)",
       "Bash(gh pr review *)",
       "Bash(gh pr merge *)",
