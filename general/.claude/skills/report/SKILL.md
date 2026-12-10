@@ -1,7 +1,7 @@
 ---
 name: report
 description: Analyze a diff, compose review notes that explain complex flows or difficult paths, then open a Hunk session as a pane inside the caller claude session's current tmux window with the notes already attached. Also the home of the shared review/report output-format references (`references/diff-note-format.md`, `references/format.md`) that every review and own-work skill follows. Requires tmux + `hunk` CLI. `/report open` (or "open the report in mdp") shows the last closing block a run printed in mdp. Use when the user types `/report`, `/report-review`, asks to "open hunk", "review with hunk", "show changes in hunk", or wants to review a PR/branch/commit interactively in the Hunk TUI. Do NOT trigger for plain PR review prose with no Hunk/TUI mention (use `code-review:code-review`), for posting a comment on an existing PR/MR thread (use `add-comment`), for whole-plugin audits (use `neovim-plugin-review`), or when not inside tmux.
-argument-hint: [target | open [pdf] [<ticket>] | format [pdf|nvim|less]]   # open = the last closing block in mdp (pdf = as a PDF, no mdp); format = the closing-block example in mdp (pdf = the PDF). Targets e.g. "main...feature", "HEAD~1", "--pr 581", "pr 30", or a bare PR number. Omit for current-branch vs upstream default.
+argument-hint: "[target | open [pdf] [<ticket>] | format [pdf|nvim|less]]"
 allowed-tools:
   - Bash
   - Read

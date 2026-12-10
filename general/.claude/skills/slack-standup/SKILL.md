@@ -1,7 +1,7 @@
 ---
 name: slack-standup
 description: Draft my reply for a team's virtual standup thread in Slack, a few short bullets of what I did today, built from my real GitHub and issue-tracker activity. Triggers on "/slack-standup", "standup", "give me a standup", "write my standup", "what do I say in standup", "standup from today's work". Optional args are a day (`yesterday`, `2026-11-10`; default today) and a GitHub owner to scope to. Prints the text for me to paste and never posts to Slack. Not for a weekly report or a PR status table.
-argument-hint: "[day] [github-owner]" e.g. `yesterday`, `2026-11-10 my-org` (defaults: today, every owner, or `$STANDUP_GH_OWNER`)
+argument-hint: "\"[day] [github-owner]\" e.g. `yesterday`, `2026-11-10 my-org` (defaults: today, every owner, or `$STANDUP_GH_OWNER`)"
 ---
 
 # slack-standup
