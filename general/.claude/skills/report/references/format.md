@@ -3,108 +3,99 @@
 The block a run prints when it finishes: own-work runs (your branch or PR, plus status and
 follow-up windows) and review runs (a teammate's PR, comments drafted and never posted). A human
 skims about ten of these each morning in a narrow tmux pane that opens at the bottom of the output.
-So: top says what happened, bottom says what to do, the very last line is the merge state, the whole block fits one screen (about 30
-lines), and nothing is said twice. Every skill that ends a run uses this; no private copies. Hunk
-note shape lives in the sibling `diff-note-format.md`.
+So: top says what happened, bottom says what to do, the last line is the merge state, and the whole
+block fits one screen. Every skill that ends a run uses this; no private copies. Hunk note shape
+lives in the sibling `diff-note-format.md`.
 
 ## Shape
 
-`format-example.md` (next to this file) is the source of truth for layout, order, headings and
-column order. Copy it. The rules below cover only what the example can't show.
+`format-example.md` (next to this file) is the source of truth for layout, order, headings, columns
+and the quiet cases. Copy it. The rules below cover what the examples can't show.
+`/report format` opens the examples; `format-example.pdf` is the rendered copy.
 
-## Sections: when they print
+## Item folder and evidence
 
-- Header line (own-work) or verdict line (review), and `Checks:`: always.
-- `Files: $D = <dir>`: when anything below points at a file. After it, write `$D/<file>`; use `~`
-  and repo-relative paths everywhere else. Never repeat a long absolute path.
-- `## Changes`: own-work only. At least one bullet; when nothing changed, `- no code changes this run`.
-- `## Feedback`: own-work, only when the run handled PR comments (a feedback payload, a fix request,
-  or open threads on the PR). One row per comment, never merged, never dropped.
-- `## Findings`: review only. `## Findings: none` when empty.
-- `## Prior items`: re-review only, required then.
+Each item (ticket or reviewed PR) gets one folder per day, from
+`~/.claude/skills/report/scripts/report-path.sh --dir <TICKET>`:
+
+```
+~/reports/<date>/[<status>/]<TICKET>-<slug>/
+  closing.md        the block as printed (saved by the closing-hook Stop hook)
+  report-<N>.md     /report notes
+  evidence/<NN>-<name>.<log|json|png>   what each check actually ran and saw, numbered in order
+```
+
+Save every check a row or `Checks:` relies on with
+`~/.claude/skills/report/scripts/evidence.sh <TICKET> <name> -- <command>` (keeps the command, output
+and exit code) or `--file <path>` (screenshot, response body). `/report open` shows `closing.md` in mdp.
+
+## When a section prints
+
+- Header line (own-work) or verdict line (review), `Checks:` and `Files:`: always. `Files:` names
+  the item folder as a full `~` path, once; other lines point into it by relative path
+  (`evidence/02-live-sync.log`). Drafts and other files outside it get their full `~` path.
+- `## Changes`: own-work only, at least one bullet (`- no code changes this run` when none).
+- `## Feedback`: own-work, only when the run handled PR comments. One row per comment.
+- `## Findings`: review only (`## Findings: none` when empty). `## Prior items`: re-reviews only.
 - `## Calls I made`: only when the run settled a fork itself instead of asking.
-- `## Your move`: always, after every other section.
-- `Merge:` line: always the very last line of the block, after `## Your move` and a blank line, so the
-  merge state is the first thing the eye lands on in a pane that opens at the bottom. Skip it only
-  when no PR exists and none is due.
+- `## Your move`, then a blank line, then `Merge:` as the last line. Skip `Merge:` only when no
+  PR exists and none is due.
 
-## Header and verdict line
+It is read as rendered markdown (Claude's pane, mdp), so lines without a blank line between them
+merge: `Checks:` and `Files:` are bullets under the header, a blank line follows every table, and
+note lines are a numbered list using the row numbers.
 
-- Own-work: no verdict. The first line is `**<repo>#<n>** · <key fact>` (local commits and branch,
-  `pushed`, or `no code changes`). Push state lives in the `Merge:` line and `## Your move`; a
-  change that isn't ready says why as `## Your move` item 1.
-- Review: one line, one glyph, sentence case, then `· <repo>#<n>` and the key fact: `✅ Approve` | `💬 Comment` | `⛔ Request changes`, the GitHub button you'd click.
-  - Approve: no blocker or major open, and (re-review) every prior item fixed or answered.
-  - Request changes: at least one blocker or major that must be fixed before merge.
-  - Comment: nothing blocking but not approving (only minor, nit, or open questions).
-  - Re-review default is approve once prior items are handled. Downgrade only for a real blocker
-    or major in the new commits. Don't hold on fixed items, old issues you didn't block on last
-    time, or `inferred`/`unverified` concerns (raise those as comments).
-- Re-review says so on the verdict line: `re-review of <a>..<b> only (<N> commits)`.
+Use the reader's words: no labels made up during the run (`D1`, `finding 3`, `$D`, `5/6`). Say
+what the thing is, in a few words, where it is used.
 
-## Facts lines
+## Header, verdict and facts
 
-- `Merge:` is checked live this turn, never from memory: PR state, latest review per reviewer,
-  CI, mergeable, unpushed count (`git rev-list --count origin/<branch>..HEAD`). Form:
-  `Merge: ✅ ready` or `Merge: ⛔ blocked, <why>`, then `· approved: yes (<logins>)` or
-  `· approved: no (waiting on <logins>)`; add `, changes requested by <login>` when true. Approval is
-  always shown, never implied by a missing line. Several PRs: one `Merge <repo>#<n>:` line each.
-- `Checks:` own-work: test tier (`live` / `mock` / `unit-test` / `none`, with why not live),
-  push checklist `<P>/<T>`, lazy-gaps result when the skill runs it. Review: what you ran vs only
-  read; never imply you ran what you only read.
-- Review `Files:` line also carries `drafts: <N> in <file>, 0 posted`.
+- Own-work header: `**<repo>#<n>** · <key fact>` (local commits and branch, `pushed`, or
+  `no code changes`). Whether to push is `## Your move` item 1.
+- Review verdict: the GitHub button you'd click, `✅ Approve`, `💬 Comment` or `⛔ Request changes`,
+  then `<repo>#<n>` and a key fact. Request changes needs a blocker or major that must be fixed
+  first; a re-review approves once prior items are handled and names the range it read
+  (`re-review of <a>..<b> only (<N> commits)`).
+- `Checks:` says what ran and what was only read, each with its evidence file. Own-work adds the
+  test tier (`live`, `mock`, `unit-test`, `none`, with why not live) and the push checklist result
+  in words (`push checklist: 5 of 6 passed, failed: <item>`).
+- `Merge:` is the output of `~/.claude/skills/report/scripts/merge-state.sh <pr> --repo-dir <checkout>`
+  (add `--named` for several PRs), run this turn after any push. Print it as is.
 
 ## Tables
 
-- Findings and comment tables keep `Sev`, `Status`, `Evidence`, `✓N` as their own columns, plus
-  one short `Who` or `Where`. All cells short; no prose in the table.
-- Prose goes on numbered note lines under the table, same `#`: location, quote (cut with `…`),
-  `→` the fix or the defect, then `✓:` the checks behind ✓N and `Not reproduced: <why>` for any
-  runtime claim below `reproduced`. Full quotes live in the PR and in Hunk.
-- Evidence and ✓N follow `~/.claude/rules/review.md`. ✓0 only for a trivial nit; never inflate N.
-- Sev: `🔴 blocker`, `🟠 major`, `🟡 minor`, `nit`. For someone else's comment use the severity they
-  stated, `-` if none. Never invent one.
-- Feedback `Status`: `fixed today` (commit this run, needs push), `fixed` (before this run),
-  `reply drafted`, `replied`, `partial`, `open`. Status tracks the code, not whether a reply went
-  out. A `partial`/`open` row points at the `Your move` item or the call that covers it.
-- Findings `Status`: `new` (nobody raised it on GitHub; your own unposted drafts count as new) or
-  `on PR` (already raised by a reviewer, bot, or the operator). Check posted threads live first.
-- Prior items: one table for both your earlier unposted findings (`Who` = `me, not posted`, never
-  `you`) and comments others posted (`Who` = their login). Status = did the new commits fix it.
-  An open prior item counts toward the verdict; don't repeat it under Findings.
-- Domain packs add per-row extras (e.g. a test tier per fix) at the end of the note line, never as
-  a new column.
+- Columns `#`, `Sev`, `Status`, `Evidence`, plus one short `Who` or `Where`. Prose goes on numbered
+  note lines under the table: location, quote cut with `…`, `→` the fix or defect, then
+  `checked: <evidence file or command>` and, below `reproduced`, `Not reproduced: <why>`.
+- Evidence is the strongest check behind the row (`~/.claude/rules/review.md`): `reproduced` (ran
+  it, output saved), `cited` (doc or spec, linked), `traced` (read the code path), `inferred`,
+  `unverified`. In `## Feedback` it describes how the fix or the reply's claim was checked; in
+  `## Findings`, how the defect was.
+- Sev, by example:
+  - `🔴 blocker`: wrong behavior or data/security impact on a real path. A pagination loop that
+    drops the last page; a token written to a log.
+  - `🟠 major`: a real defect on a narrower path, or a rule break that will bite. A 5xx swallowed
+    so the job reports success; a new required permission with no docs.
+  - `🟡 minor`: correct today but fragile or misleading. An error message missing the operation
+    name; a magic string a loaded rule says should be a constant.
+  - `nit`: style only, and only when asked for.
+  - Someone else's comment keeps the severity they stated, `-` if none.
+- Feedback `Status`: `fixed today`, `fixed` (before this run), `reply drafted`, `replied`,
+  `partial`, `open`. It tracks the code, not whether a reply went out. Findings `Status`: `new`
+  (not on GitHub yet; your unposted drafts count) or `on PR`. Prior items: did the new commits fix it.
 
-## Calls I made
+## Calls I made and Your move
 
-`D<n> <call> over <other option>: <why, source> [<evidence>] (asked by <login> | nobody asked,
-<what raised it>)`, most consequential first. Each call is already applied. One that needs the
-operator becomes a `Your move` item pointing at it: `Decide D1 (I went with <answer>)`.
-
-## Your move
-
-The only to-do list. Numbered, verb first, exact target (command, file, link, login). Blocking
-items first; item 1 is bold and is the one thing to do next. Optional items last, marked
-`(optional)`. Each line one short sentence; no background.
-
-Pick item 1 from live state:
-- Own-work: `Merge it` (approved, green, pushed, no open threads) | `Nothing, wait for <login>'s
-  review` | `Push <N> commits: <command>` | `Post the drafted replies: <file>` | `Open the PR` (only
-  when no PR exists) | `Decide D<n>` | `<the one blocking item>`. Owed replies are drafted before the
-  run ends, never offered.
-- Review: approve → `Approve: gh pr review <n> --approve`. Otherwise `Post the <N> new <sev>: <file>`
-  when any blocker or major is `new`; else `Nothing new, close the window: waiting on <who/what>`.
-  A static-read-only review adds `(optional) Run build and tests before approving`.
-- Waiting on another person or team: write the message and where (`msg #<channel>: <topic>`,
-  `ask <login>: <topic>`). Find the owner during the run (CODEOWNERS, git log, read-only chat
-  search). Never "take it to the owners".
-- Nothing owed: `1. **Nothing, waiting on <who>**`.
+- A call: `- <call> over <other option>: <why, source> (asked by <login> | nobody asked, <what raised it>)`,
+  already applied. One that needs the operator becomes a `## Your move` item named by its gist.
+- `## Your move` is the only to-do list: numbered, verb first, exact target (command, `~` path,
+  link, login), one short sentence each, optional items last. Item 1 is bold and acts on the first
+  blocker on the `Merge:` line, e.g. the push command, the drafted replies' path, a decision,
+  `Merge it`, or `Nothing, waiting on <login>`. Blocked on someone else: the message and where to
+  send it, owner found during the run.
 
 ## Printing
 
-- Print once, as the last thing in the response that ends the run. Later turns answer normally;
-  if the merge state changed, end with just the fresh `Merge:` line.
-- No prose walkthrough, recap, tool-output dump, or "steps ran differently" list after the block.
-  Detail belongs in the run's context file; a skill deviation worth knowing is a `(optional)` item.
-- Glyphs (✅ ⛔ 💬 🔴 🟠 🟡) only as status or severity markers, at most one per line. No other emoji.
-- Plain words, no em-dashes, no `--` as punctuation (CLI flags are fine).
+- Print once, as the last thing in the response that ends the run; nothing after it. A later turn
+  that changes the merge state ends with just a fresh `Merge:` line.
+- Glyphs (✅ ⛔ 💬 🔴 🟠 🟡) only as status or severity markers. Plain words, no em-dashes.

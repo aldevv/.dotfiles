@@ -25,7 +25,7 @@ allowed-tools:
    - Team decisions on this ticket or app: chat search.
    - Runtime behavior in an environment: the tree's log and trace systems.
 5. **Verify every non-trivial finding with subagents** (`~/.claude/rules/review.md`): one verifier per finding, in parallel. Give each verifier the code and the claim, not your reasoning, and the evidence level it must reach (reproduce for behavior, cite for API claims). Drop or downgrade what doesn't survive.
-6. **Report** a table: finding, severity (Blocker / Major / Minor), evidence, `✓N`, status. Verdict first.
+6. **Report** a table: finding, severity (Blocker / Major / Minor), evidence, `checked:` pointer, status. Verdict first.
 7. **Fix, don't ask.** Fix every surviving finding right away, Minor ones included, then commit and start again from step 1. Don't ask the user first. Stop and ask only when the fix would change what the change is for: the ticket's goal, a product decision, or the scope the user set. Skip a finding instead of fixing it only when the fix is clearly worse (say why in the report). After 3 review cycles with findings still left, stop and report: the same problem coming back means the approach needs a decision.
 8. **Gate.** When a cycle ends with no findings left to fix, run `~/.claude/skills/create-work-hooks/scripts/work-hooks-mark.sh review <repo path>`, then go straight on to `work-validate` and, once it passes, retry the blocked command. No pause for the user anywhere in between.
 

@@ -1,15 +1,21 @@
-"""Turn format-example.md into renderable markdown: each fenced example becomes a
-boxed div of real markdown, and <placeholders> outside code spans are escaped so
-the HTML step keeps them. Usage: render-format-pdf.py <in.md> <out.md>"""
+"""Turn format-example.md into renderable markdown and escape <placeholders> outside
+code spans so the HTML step keeps them.
+  pdf mode (default): each fenced example becomes a boxed pandoc div (`.term`), for the PDF.
+  --mdp: each example is unfenced between horizontal rules, for plain renderers like mdp.
+Usage: render-format-pdf.py [--mdp] <in.md> <out.md>"""
 import re
 import sys
 
-src, dst = sys.argv[1], sys.argv[2]
+args = sys.argv[1:]
+mdp = args[0] == "--mdp"
+src, dst = args[-2], args[-1]
 text = open(src).read()
 
 
 def box(match):
     body = re.sub(r"^## ", "### ", match.group(1), flags=re.M)
+    if mdp:
+        return "\n---\n\n" + body + "\n\n---\n"
     return "\n::: {.term}\n" + body + "\n:::\n"
 
 

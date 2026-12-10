@@ -165,6 +165,11 @@
           {
             "type": "command",
             "command": "$HOME/.claude/hooks/notify.sh stop"
+          },
+          {
+            "type": "command",
+            "command": "$HOME/.claude/skills/report/scripts/closing-hook.py",
+            "timeout": 10
           }
         ]
       }

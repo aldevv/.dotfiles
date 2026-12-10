@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Open the closing-block example (references/format-example.md) for reading.
-# nvim/less: inside tmux it opens in a pane to the right of the caller's pane;
-# outside tmux it opens in the current terminal. pdf: rebuilds the tracked
-# references/format-example.pdf when the example changed, then opens it.
+# Two rendered copies sit next to it and are rebuilt when it changes:
+# format-example.rendered.md (for mdp) and format-example.pdf.
+# mdp (default): the rendered markdown in mdp. pdf: the PDF only, no mdp.
+# nvim/less: the raw example, in a pane to the right inside tmux.
 # build: only the rebuild, no viewer (the format-pdf-refresh hook runs this).
-# Default viewer: nvim when installed, else less.
+# check: exit 1 when either copy is stale (inputs changed since the last build).
 #
-# Usage: show-format.sh [nvim|less|pdf|build]
+# Usage: show-format.sh [mdp|pdf|nvim|less|build|check]
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 FILE="$DIR/../references/format-example.md"
@@ -16,13 +17,20 @@ FILE="$DIR/../references/format-example.md"
 }
 
 PDF="$DIR/../references/format-example.pdf"
+RENDERED="$DIR/../references/format-example.rendered.md"
+SHA="$PDF.sha"
 
-# Rebuild the PDF when the example, its CSS or the renderer is newer than it:
-# pandoc to HTML, then headless Chrome prints the HTML to PDF.
+# Hash of everything the PDF is built from; the PDF is current when it matches $SHA.
+inputs_sha() {
+	cat "$FILE" "$DIR/format-example.css" "$DIR/render-format-pdf.py" | sha256sum | cut -d' ' -f1
+}
+
+# Rebuild the PDF when its inputs changed: pandoc to HTML, then headless Chrome
+# prints the HTML to PDF.
 build_pdf() {
 	local chrome
-	[ "$PDF" -nt "$FILE" ] && [ "$PDF" -nt "$DIR/format-example.css" ] &&
-		[ "$PDF" -nt "$DIR/render-format-pdf.py" ] && return 0
+	[ -f "$PDF" ] && [ -f "$RENDERED" ] && [ "$(cat "$SHA" 2>/dev/null)" = "$(inputs_sha)" ] && return 0
+	python3 "$DIR/render-format-pdf.py" --mdp "$FILE" "$RENDERED"
 	chrome=$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)
 	if ! command -v pandoc >/dev/null || [ -z "$chrome" ]; then
 		[ -f "$PDF" ] || {
@@ -39,7 +47,8 @@ build_pdf() {
 		-c "$DIR/format-example.css" --embed-resources -o "$WORK/fmt.html"
 	"$chrome" --headless=new --disable-gpu --no-pdf-header-footer \
 		--print-to-pdf="$PDF" "file://$WORK/fmt.html" 2>/dev/null
-	echo "show-format: rebuilt $PDF"
+	inputs_sha >"$SHA"
+	echo "show-format: rebuilt $PDF and $RENDERED"
 }
 
 # Open in a local PDF viewer. xdg-open may hand off to a snap browser that
@@ -58,8 +67,15 @@ open_pdf() {
 
 viewer=${1:-}
 viewer=${viewer#--}
-[ -n "$viewer" ] || { command -v nvim >/dev/null && viewer=nvim || viewer=less; }
+[ -n "$viewer" ] || viewer=mdp
+[ "$viewer" = mdp ] && ! command -v mdp >/dev/null && viewer=pdf
 case "$viewer" in
+mdp)
+	build_pdf
+	setsid -f mdp --no-edit "$RENDERED" >/dev/null 2>&1
+	echo "show-format: opened $RENDERED in mdp"
+	exit 0
+	;;
 nvim) cmd="nvim -R -c 'setlocal ft=markdown wrap linebreak' '$FILE'" ;;
 less) cmd="less -R '$FILE'" ;;
 pdf)
@@ -71,8 +87,13 @@ build)
 	build_pdf
 	exit 0
 	;;
+check)
+	[ -f "$PDF" ] && [ -f "$RENDERED" ] && [ "$(cat "$SHA" 2>/dev/null)" = "$(inputs_sha)" ] && exit 0
+	echo "show-format: $PDF or $RENDERED is stale, run show-format.sh build" >&2
+	exit 1
+	;;
 *)
-	echo "usage: show-format.sh [nvim|less|pdf|build]" >&2
+	echo "usage: show-format.sh [mdp|pdf|nvim|less|build|check]" >&2
 	exit 2
 	;;
 esac
