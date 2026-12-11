@@ -17,7 +17,7 @@ The in-review window for `--window <w>`: an own open PR on its branch. Every rul
 
 Read `<BODY>`, then work through this PR on your own without asking me anything:
 
-1. Pull the live state with gh: reviews, CI, merge state, every unresolved non-outdated review thread. Run the outside-work check from window-rules.md (PR open more than 7 days), and list any missing outside work as a Decide item per its rules.
+1. Pull the live state with gh: reviews, CI, merge state, every unresolved non-outdated review thread. Run the outside-work check from window-rules.md (PR open more than 7 days), and list any missing outside work as a `## Your move` item per its rules.
 2. For each open thread, quote the reviewer ask and my last reply, then check the code at HEAD: if my reply promised a change that is not in the code, or the ask is still unaddressed, fix it, run the tests and lint, and commit locally.
 3. Flag stale blockers in plain words, for example a bot CHANGES_REQUESTED that a later bot run superseded, a failing check that is an infra flake (rerun it with `gh run rerun --failed`), or a conflict with the base branch (merge it locally and resolve).
 4. Draft, never post, replies only to threads that still need a real answer (a reviewer question, a partial fix, or pushback) using the add-comment skill in draft-only mode. Never draft a top-level re-review ping or a recap of what changed: reviewers see new commits themselves. If no thread needs a reply, draft nothing.

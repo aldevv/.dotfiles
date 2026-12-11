@@ -46,9 +46,12 @@ Print the closing block from `~/.claude/skills/report/references/format.md`. Its
 - In this file `$D` is `$AUTO_NEW_DAY_DATE_DIR/dispatch`; the printed block spells paths out.
 - `Files:` names the item folder; drafts, briefs and context files in `$AUTO_NEW_DAY_DATE_DIR/dispatch/` get their full path.
 - Runs never push on their own. A ready own-work run makes `## Your move` item 1 the push command (`git push "$(git remote get-url origin)" HEAD:<branch>`) or the PR to open.
-- The `Merge:` line is `~/.claude/skills/report/scripts/merge-state.sh <pr> --repo-dir <checkout>`, run after any push. The PR link(s) follow it as the block's last lines (`format.md`).
+- `Merge:` per format.md (`--named` when the item has several PRs).
+- `## Feedback` has one row per comment this run handled (format.md). Still-open threads are counted by `Merge:`; one that needs the operator becomes a `## Your move` item.
+- `Files:` carries the lazy-gaps result when the skill runs it, as in format-example.md (`saved 1 rule to <lazy file>`).
+- Any other end-of-run step (a weekly-report line, a manifest) runs before the block; nothing prints after it.
 - The full write-up goes in `$D/<KEY>.context.md`, never after the block. The item folder (`report-path.sh --dir <KEY>`, layout in `format.md`) holds the evidence: save every check with `~/.claude/skills/report/scripts/evidence.sh <KEY> <name> -- <command>` and point rows at it. The report skill's Stop hook saves the printed block there as `closing.md` and checks it; `closing-digest.sh <date>` shows every item's header, item 1 and `Merge:` on one screen.
 
 ## Resume note
 
-On a resume (the dispatch-resume fast-path fired because a prior manifest exists), no commits landed this run: re-open the pager on the prior `artifacts.brief`, then print the closing block with header `no code changes` (own-work) or the prior verdict (review), and `resumed from $D/<manifest>` on the `Checks:` line.
+On a resume (the dispatch-resume fast-path fired because a prior manifest exists), no commits landed this run: re-open the pager on the prior `artifacts.brief`, then print the closing block with header `no code changes` (own-work) or the prior verdict (review), and `resumed from <manifest>` on the `Checks:` line, with the manifest's full `~` path spelled out.

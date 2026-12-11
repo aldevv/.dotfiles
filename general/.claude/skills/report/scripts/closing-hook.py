@@ -46,8 +46,12 @@ def main():
             fh.write(text.rstrip() + "\n")
     if not os.environ.get("AUTO_NEW_DAY_DATE_DIR") or data.get("stop_hook_active"):
         return
+    kind = ["--kind", "own-work"] if os.environ.get("AUTO_NEW_DAY_TICKET") else (
+        ["--kind", "review"] if os.environ.get("AUTO_NEW_DAY_WINDOW") else []
+    )
     chk = subprocess.run(
-        [sys.executable, "-I", os.path.join(SCRIPTS, "check-block.py")], input=text, capture_output=True, text=True
+        [sys.executable, "-I", os.path.join(SCRIPTS, "check-block.py"), *kind],
+        input=text, capture_output=True, text=True,
     )
     if chk.returncode == 1 and chk.stdout.strip():
         reason = (

@@ -68,7 +68,7 @@ SCRIPTS="${AUTO_NEW_DAY_SCRIPTS_DIR}"
 # $KEY_FLAG / $KEY_VAL were derived above. Reuse.
 if [ -n "$KEY_FLAG" ]; then
   "$SCRIPTS/dispatch-done.sh" write $KEY_FLAG "$KEY_VAL" ${DATE:+--date "$DATE"} \
-    --verdict "<yes|no, mirroring the operator-facing summary>" \
+    --verdict "<yes|no, mirroring the closing block>" \
     --started-at "$STARTED_AT" \
     --reason  "<one short line>" \
     --diff-range "<git range that was passed to /report>" \

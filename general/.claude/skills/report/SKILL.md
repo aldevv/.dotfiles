@@ -334,7 +334,7 @@ Tell the user that no targeted notes were warranted and a top-of-diff `Feature E
 
 When the user invoked `/report` themselves (they typed it, or asked to "open hunk" / "review with hunk"), end with the own-work closing block from `references/format.md` (layout: `references/format-example.md`, which `/report format` opens), in every path (analysis, PR-feedback, nothing-to-comment). Not needed when another skill sub-invoked report programmatically; that caller prints its own block.
 
-Report-specific values: `## Changes` lists the notes you left in Hunk (`<file>:<line>` and the gist). Call it ready to push in `## Your move` only when the change was verified end to end (ran it and saw the new behavior), never on static checks alone; otherwise item 1 says what's unverified and how to verify it.
+Report-specific values: `## Changes` follows format.md (the code changes, or `- no code changes this run`); the Hunk notes are reached through `Files:` (the `report-<N>.md` in the item folder). Call it ready to push in `## Your move` only when the change was verified end to end (ran it and saw the new behavior), never on static checks alone; otherwise item 1 says what's unverified and how to verify it.
 
 ## Written report on disk — REQUIRED in every path
 

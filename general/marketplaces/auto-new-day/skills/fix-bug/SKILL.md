@@ -56,7 +56,7 @@ After a compaction summary the lazy files are evicted; re-load any whose trigger
 
 ## Evidence reporting (mandatory)
 
-Every plan (Phase 2), revised plan (Phase 4), and final validation (Phase 6) MUST state, per symptom, the evidence level that the bug is actually fixed, using the levels and `checked:` pointer convention from `~/.claude/lazy/review.md` (sections "What to report, what to skip" and "Evidence level and what was checked"). The operator-facing summary MUST lead with it; don't bury it.
+Every plan (Phase 2), revised plan (Phase 4), and final validation (Phase 6) MUST state, per symptom, the evidence level that the bug is actually fixed, using the levels and `checked:` pointer convention from `~/.claude/lazy/review.md` (sections "What to report, what to skip" and "Evidence level and what was checked"). The breakdown table lives in the plan and validation files on disk only; the closing block puts the overall level on `Checks:`.
 
 The question per symptom: "if we ship this branch right now, what did we actually observe about the customer-visible symptom?" Build or unit-test success is an input, not the answer.
 
@@ -97,7 +97,7 @@ Per `~/.dotfiles/general/.claude/rules/git.md`, don't say "ready to ship", "look
 
 ## Attribution in reports (mandatory)
 
-Every plan, revised plan, implementation summary, and validation report MUST attribute each addressed item back to the person who raised it. The operator needs to know whose comment / review / ticket each change resolves — both so they can reply to that person at PR review time, and so they can spot if any voice was missed.
+Every plan, revised plan, feedback item, and validation report MUST attribute each addressed item back to the person who raised it. The operator needs to know whose comment / review / ticket each change resolves — both so they can reply to that person at PR review time, and so they can spot if any voice was missed.
 
 What counts as an "item" with an author:
 - A PR conversation comment → `author.login` (e.g. `alice-dev`).
@@ -110,11 +110,11 @@ What counts as an "item" with an author:
 Rules:
 - Use the person's NAME (display name) when available; fall back to login / handle if not. Never anonymize ("a reviewer said…", "someone asked…") when the source data has an identity.
 - For every Proposed change in Phase 2 / 4, list the author(s) whose item(s) the change resolves. One author per change is normal; multiple authors when several people raised overlapping concerns.
-- In the Phase 5 implementation summary, the operator-facing recap is one block per addressed item with required fields `author:`, `issue:`, `comment:`, `fix:`, `link:`, blocks separated by `---`. See the Phase 5 "End-of-phase summary" subsection for the exact format and worked examples.
+- Phase 5 collects one item per addressed comment with required fields `author:`, `issue:`, `comment:`, `fix:`, `link:`, as input for the `pr_feedback` JSON (Phase 7), not chat output. See the Phase 5 "End-of-phase feedback items" subsection for the exact format and worked examples. Handled comments show up in the closing block's `## Feedback` (format.md).
 - If a change resolves a concern from MULTIPLE people, list all of them; conversely, if an item from a person could NOT be addressed (ambiguous, needs design input, out of scope), surface that explicitly with the author's name in the "Open questions" / "Deferred" section.
 - Validation reports (Phase 6) likewise cite the originator when a finding maps to a specific reviewer's comment ("V1: still doesn't address `alice-dev`'s point about the gRPC code — see PR comment 2026-06-26T08:11Z").
 
-This is non-negotiable in operator-facing artifacts. Internal phase-handoff notes don't need attribution, but anything written to `/tmp/fix-bug-*` and anything echoed to chat at the end of a phase does.
+This is non-negotiable in operator-facing artifacts. Internal phase-handoff notes don't need attribution, but anything written to `/tmp/fix-bug-*` does.
 
 ## Parse arguments
 
@@ -358,9 +358,9 @@ For each change:
 
 Track which file is in which state. Resist the urge to make "while I'm here" cleanup changes that aren't in the plan — those are separate refactors.
 
-### End-of-phase summary (operator-facing, mandatory)
+### End-of-phase feedback items (mandatory, not printed)
 
-After every change has been applied + built + tested, print a recap to chat with one block per addressed item, blocks separated by `---`. Each block has FIVE required fields, in this exact order:
+After every change has been applied + built + tested, collect one item per addressed comment as input for the `pr_feedback` JSON (Phase 7). Do not print them to chat; handled comments show up in the closing block's `## Feedback` (format.md). Each item has FIVE required fields, in this exact order:
 
 ```
 author: <display name>
@@ -396,7 +396,7 @@ link: https://linear.app/example/issue/ABC-1235#comment-abc123
 
 Rules for each field:
 - `author:` is the display name (e.g. "Bjorn Tipling", "Bob Smith"). Fall back to gh login only when the source has no display name.
-- `issue:` is your paraphrase, not a copy-paste of the comment. Keep it to one sentence; the goal is for the operator to read the recap and recognise what each person asked.
+- `issue:` is your paraphrase, not a copy-paste of the comment. Keep it to one sentence; the goal is for the operator to recognise what each person asked.
 - `fix:` cites `file:line` and explains what changed in one sentence. If the resolution is a non-code change (reorganised commits, deferred to follow-up ticket, etc.), say so explicitly. Three sub-cases for the level of detail to include:
   - **Trivial change** (rename, typo, one-line tweak, swap a constant): the one-sentence `fix:` line on its own is enough. No snippet, no warning.
   - **Non-trivial but explainable in a short snippet** (≤ 15 lines): include a fenced code block on the line BELOW `fix:` showing the gist of the change. Use the diff-fragment style or before/after — whichever reads cleaner. The snippet exists to save the operator a `git diff` round trip when they're skimming, not to reproduce the diff verbatim.
@@ -462,7 +462,7 @@ Before writing a `Deferred:` block for any item, apply this rule:
 
 When in doubt, do the change. A wrongly-not-deferred simple edit is at worst a small extra diff; a wrongly-deferred simple edit costs the operator's follow-up cycle.
 
-**Work in another repo or a follow-up ticket is the operator's call.** Whether it must land before this change merges or can follow later is never yours to settle, and never call it non-blocking. List it under the report's decisions: what the work is, what users get if this merges without it, and the options.
+**Work in another repo or a follow-up ticket is the operator's call.** Whether it must land before this change merges or can follow later is never yours to settle, and never call it non-blocking. Make it a `## Your move` decision item in the closing block (format.md): what the work is, what users get if this merges without it, and the options.
 
 The `defer reason:` line must read as either "this genuinely needs its own effort because X" (name the concrete blocker) OR, if you cannot articulate that, drop the defer and apply the change instead.
 
@@ -480,7 +480,7 @@ link: https://github.com/example/repo/pull/42#discussion_r1234567892
 
 Under auto-new-day specifically, also append the deferred block(s) to `<state_dir>/dispatch/<TICKET_ID>.blocked.md` so the morning report surfaces the count.
 
-This recap is the artifact the operator uses to reply to each reviewer at PR-comment-resolution time. Each block maps 1:1 to a "Resolve" click in the PR review UI; the `link:` field is the one the operator clicks to jump straight to that conversation.
+These items feed the Hunk notes the operator uses to reply to each reviewer. Each one maps 1:1 to a "Resolve" click in the PR review UI; `link:` jumps straight to that conversation.
 
 ## Phase 6 — validation fan-out (N3 agents, default 3)
 
@@ -530,7 +530,7 @@ Word cap suggestion: 600 words per validator.
 
 ### Reacting to validation
 
-- All three say SAFE-TO-MERGE → write a short summary to the operator and stop. Do NOT auto-commit or auto-push (that's an explicit operator decision per the global Git rules in `~/.dotfiles/general/.claude/rules/git.md`), unless the caller's contract says commit locally (auto-new-day dispatch). Never push.
+- All three say SAFE-TO-MERGE → end the run with the own-work closing block from `~/.claude/skills/report/references/format.md`. Do NOT auto-commit or auto-push (that's an explicit operator decision per the global Git rules in `~/.dotfiles/general/.claude/rules/git.md`), unless the caller's contract says commit locally (auto-new-day dispatch). Never push.
 - Any BLOCKING item → loop back to Phase 5 (fix forward), then re-run Phase 6 (the same 3 agents or a smaller set targeted at the changed area).
 - Any IMPORTANT item → surface to the operator, ask for accept/defer.
 - One validator says NEEDS-DISCUSSION → bring that finding to the operator before deciding.
@@ -541,16 +541,16 @@ After all three validators return, the orchestrator combines their per-symptom l
 
 - For each symptom, take the WEAKEST level across the three validators. A validator who said "I couldn't actually run the failing path" pulls the level down even if the other two were optimistic.
 - The overall level is the weakest across symptoms.
-- Surface it FIRST in the operator-facing summary. Don't lead with "all checks pass" — lead with "Overall evidence: <level>, breakdown follows."
-- If any symptom is below `reproduced`, the operator-facing summary must explicitly name the closest empirical test that's still missing (e.g. "no run against >100-member tenant", "couldn't reproduce on prod-only timezone", "fix relies on vendor behavior we couldn't probe"). Offer concrete options to close the gap (spin up a paid plan, ask the original reporter to test, ship with monitoring).
+- The breakdown table goes in the validation file on disk only. The closing block puts the overall level on `Checks:`.
+- If any symptom is below `reproduced`, the validation file must explicitly name the closest empirical test that's still missing (e.g. "no run against >100-member tenant", "couldn't reproduce on prod-only timezone", "fix relies on vendor behavior we couldn't probe"). Offer concrete options to close the gap (spin up a paid plan, ask the original reporter to test, ship with monitoring).
 
 The operator gets the truth, not a pep talk. A `traced` fix is fine to ship if the operator accepts the risk; saying "ready to merge" when it is only `traced` is not.
 
 ## Phase 7 — open the implemented diff in Hunk
 
-After Phase 6's validators return (or the operator accepts a symptom below `reproduced`), invoke the `report` skill against the implemented diff so the operator returning to the session has a one-click review of every change that landed. Do this BEFORE printing the operator-facing summary; the summary should reference the Hunk tmux window by name.
+After Phase 6's validators return (or the operator accepts a symptom below `reproduced`), invoke the `report` skill against the implemented diff so the operator returning to the session has a one-click review of every change that landed. Do this BEFORE the closing block; its `Files:` line names the Hunk tmux window.
 
-**`--skip-hunk` short-circuit.** If `--skip-hunk` was passed in `$ARGUMENTS`, skip Phase 7 entirely and exit after the operator-facing summary at the end of Phase 6. Callers that wrap fix-bug and run their own pre-Hunk tail use this to keep ordering correct (e.g. a wrapper that invokes `/auto-new-day:fix-bug ... --skip-hunk`, runs its own project-specific validation, then calls `hunk` itself so extra reports show up alongside the diff). The summary in `--skip-hunk` mode says `Hunk skipped (caller will open it)` instead of naming a window.
+**`--skip-hunk` short-circuit.** If `--skip-hunk` was passed in `$ARGUMENTS`, skip Phase 7 entirely and exit at the end of Phase 6 without a closing block; the caller ends the run with its own. Callers that wrap fix-bug and run their own pre-Hunk tail use this to keep ordering correct (e.g. a wrapper that invokes `/auto-new-day:fix-bug ... --skip-hunk`, runs its own project-specific validation, then calls `hunk` itself so extra reports show up alongside the diff).
 
 **Hunk-note status markers (mandatory).** For every note this skill attaches via `hunk`, anchored to a comment / CHANGES_REQUESTED item / validator finding, include a status block at the top of the note body so the operator can scan the diff and immediately tell what's resolved:
 
@@ -562,7 +562,7 @@ reason:   <one short line — REQUIRED if any of: fixed=no, done=no, or deferred
 ```
 
 - `fixed: yes` — the implementation directly resolved the issue (apply for almost every Phase 5 change tied to a Phase 1/3 finding).
-- `deferred: yes` — the operator-facing summary names a follow-up; the issue is acknowledged but not addressed in this diff (use sparingly).
+- `deferred: yes` — the closing block names a follow-up; the issue is acknowledged but not addressed in this diff (use sparingly).
 - `done: yes` — sub-task complete (e.g. "regression test added", "doc updated"). Distinct from `fixed:` which targets the original symptom.
 
 **The `reason:` line is REQUIRED on any note where `fixed: no`, `done: no`, or `deferred: yes` — i.e. anywhere the operator can't just read "all green" and move on.** One short line ("vendor docs unreachable, retrying tomorrow"; "needs >100-member tenant to reproduce, parking until prod test"; "out of scope of this ticket — opened CXH-NNNN to track"). Omit `reason:` only when all three flags are `fixed: yes / done: yes / deferred: no` (the unambiguously-done case).
@@ -575,19 +575,19 @@ Set the three flags independently. A typical fix-bug note ends up `fixed: yes / 
   - Pick the range by checking the upstream: `git rev-parse --abbrev-ref --symbolic-full-name @{u} 2>/dev/null` resolves to `origin/<branch>` when the branch tracks a remote head. If that's set AND `git rev-list --count "@{u}..HEAD"` > 0, default to `@{u}..HEAD`. Otherwise fall back to `<base>..HEAD`.
   - If the operator explicitly asked for the full PR diff ("show me everything", "full diff"), honor that with `<base>..HEAD` regardless.
 
-- **Hand the recap to Hunk as a `pr_feedback` payload.** Build a JSON file at `/tmp/fix-bug-pr-feedback-<id>.json` from the End-of-phase recap blocks (Phase 5's `author / issue / comment / fix / link` data), one entry per addressed thread. The schema lives in `~/.claude/skills/report/SKILL.md` → "PR-feedback path". Mapping is one-to-one from the recap fields to the schema:
-  - recap `author` → `author` (display name) and `author_handle` (the gh / glab login, derived from the link's host + slug if not already known)
-  - recap `comment` → `comment`
-  - recap `fix` → `fix_summary` (drop the `file:line —` prefix; just the "what changed" phrase)
-  - recap `fix`'s `file:line` → `fix_file` + `fix_line` (parse from the prefix)
-  - recap `link` → `thread_link`
+- **Hand the feedback items to Hunk as a `pr_feedback` payload.** Build a JSON file at `/tmp/fix-bug-pr-feedback-<id>.json` from the End-of-phase feedback items (Phase 5's `author / issue / comment / fix / link` data), one entry per addressed thread. The schema lives in `~/.claude/skills/report/SKILL.md` → "PR-feedback path". Mapping is one-to-one from the item fields to the schema:
+  - item `author` → `author` (display name) and `author_handle` (the gh / glab login, derived from the link's host + slug if not already known)
+  - item `comment` → `comment`
+  - item `fix` → `fix_summary` (drop the `file:line —` prefix; just the "what changed" phrase)
+  - item `fix`'s `file:line` → `fix_file` + `fix_line` (parse from the prefix)
+  - item `link` → `thread_link`
 
   Skip Deferred-block entries (they don't have a fix line in the diff). Then invoke Hunk with `pr_feedback=/tmp/fix-bug-pr-feedback-<id>.json` in `$ARGUMENTS`. Hunk's Round 1 detection picks up the path and attaches one short note per entry in addition to its usual Feature Explanation + complex-flow notes.
 - Do NOT manually open tmux / `git diff | less` / `delta` and call it "hunk". The `hunk` skill owns the tmux + notes-attached flow; this skill delegates and trusts it.
-- If `hunk` (or `tmux`) is unavailable in the current session (explicit operator opt-out, headless CI run, sandbox without tmux), fall back to printing `git log --oneline <base>..HEAD` + `git diff --stat <base>..HEAD` in the summary and note the fallback reason. Don't reimplement the Hunk UX.
+- If `hunk` (or `tmux`) is unavailable in the current session (explicit operator opt-out, headless CI run, sandbox without tmux), skip it and say why in one phrase on the closing block's `Checks:` line (no git output printed). Don't reimplement the Hunk UX.
 - In a push-blocked session (e.g. dispatched by `auto-new-day`), Hunk still runs locally; the operator reviews the diff on return and pushes manually.
 
-The summary printed after Phase 7 names the Hunk window the operator should attach to, and lists the overall evidence level FIRST per the Consolidating-evidence rules above.
+End the run with the own-work closing block from `~/.claude/skills/report/references/format.md`: the overall evidence level on `Checks:`, the Hunk window on `Files:`.
 
 ## Phase 8 — audit lazy-file coverage
 
@@ -643,7 +643,7 @@ These files are **operator-only**. Do NOT `git add` them. They are not part of t
 - Don't run the skill for trivial bugs. The 20+ agent overhead is wasted on a one-line fix.
 - Don't claim `reproduced` for a symptom that wasn't observed end-to-end. Static checks, mocks, and scaled-down repros are `traced` with "not reproduced: <reason>".
 - Don't average per-symptom evidence. The overall level is the WEAKEST.
-- Don't bury the evidence level. Lead with it in the operator-facing summary.
+- Don't bury the evidence level. It goes on the closing block's `Checks:` line.
 
 ## When validation disagrees
 
