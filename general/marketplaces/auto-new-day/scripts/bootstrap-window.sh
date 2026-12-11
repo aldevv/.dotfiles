@@ -26,6 +26,8 @@
 #     is supplied and points at an existing git repo.
 #   - .envrc is sourced if present. A direnv-blocked worktree .envrc is
 #     allowed only when it is byte-identical to the main checkout's allowed one.
+#     A .envrc that still fails blocks own-work windows; review windows launch
+#     without it.
 #   - The PR branch is fetched and checked out IF --pr-num and --pr-branch are
 #     both supplied.
 #   - The pane ends with `exec "$USER_SHELL" -l`, deriving the shell from
@@ -247,7 +249,9 @@ if [ -n "$REPO_DIR" ]; then
         load_envrc
         envrc_rc=$?
       fi
-      if [ "$envrc_rc" -ne 0 ]; then
+      if [ "$envrc_rc" -ne 0 ] && [ "$PROFILE" = "review" ]; then
+        echo "auto-new-day: .envrc failed to source (rc=$envrc_rc); a review needs no credentials, launching without it" >&2
+      elif [ "$envrc_rc" -ne 0 ]; then
         write_blocked ".envrc failed to source (rc=$envrc_rc)" "$envrc_err"
       fi
     fi

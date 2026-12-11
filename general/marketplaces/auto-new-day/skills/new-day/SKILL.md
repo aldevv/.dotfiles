@@ -103,6 +103,7 @@ Mechanical guards (installed before the child starts, via `install-guards.sh`):
 - `core.hooksPath` → a shared per-profile hooks dir with a `pre-push` that exits 1.
 - a `gh` write-shim on `$PATH` in the own-work sessions only, rejecting every write subcommand and write `gh api`.
 - Approval comes only from the operator's typed words. A PreToolUse gate (`gates.json` + `scripts/gate-hook.py`, plus the shims) holds push, PR create, merge, release, posts and ticket writes in every AUTO window. When the operator types the action in that window (`push it` or `apush`, `merge it`, `approve post` or `apost`; `post` covers comments, reviews and replies, while editing, readying or closing a PR counts as `push`), a UserPromptSubmit hook writes a 30-minute token for that session. Nothing the model does counts: no env var (`AUTO_NEW_DAY_APPROVED` is ignored in AUTO windows), no file write.
+- No window ever waits on a dialog. `permissions.ask` rules still prompt under `--dangerously-skip-permissions`, so a PermissionRequest hook (`gate-hook.py permission`) answers every prompt in an AUTO window: allow when the gate above allows the call (reads, or an action the operator approved), deny with the gate's guidance otherwise, deny `AskUserQuestion` (decide and log it instead), allow `ExitPlanMode`. Review windows also launch when the PR changes `.claude/` or `.mcp.json`: `tmux-dispatch.sh` first puts those paths back to the base branch (`trust-gate.sh neutralize`), and a `.envrc` that fails to load is skipped for them.
 - `git push` / `gh pr create` in a dispatched window also need `$AUTO_NEW_DAY_DATE_DIR/dispatch/<TICKET>.checklist.json` passing for the exact commit. Contract in `scripts/install-guards.sh`.
 - Plugin hooks (`hooks/hooks.json`), dispatched windows only: a Stop hook blocks a turn that ends by asking the operator to decide while the turn came from a slash-command prompt, and appends the question to `<ITEM>.blocked.md` so it shows in the outcomes; a SessionStart hook injects the profile's `session_context_files_by_bucket[$AUTO_NEW_DAY_BUCKET]` (or the flat `session_context_files` when the profile has no per-bucket map), split into chunks under the hook-output size cap.
 
@@ -165,7 +166,7 @@ A same-day re-run (not `--date` / `--resume`) also restores the windows create.m
 
 ## Step 1b/1c. Checkpoint + history
 
-`mkdir -p $STATE_DIR/dates/<TARGET_DATE>/{dispatch,markers}`. Write the dispatch plan to `dates/<TARGET_DATE>-create.md` BEFORE creating any tmux session, so a session never exists empty. Install the shared guards once per profile:
+`mkdir -p $STATE_DIR/dates/<TARGET_DATE>/{dispatch,markers}`. Write the dispatch plan to `dates/<TARGET_DATE>-create.md` BEFORE creating any tmux session, so a session never exists empty. Install the shared guards once per profile, in a Bash call of their own (the gate refuses any call that pairs a guards path with another write, so bundled with `mkdir` or discovery the whole call fails):
 
 ```bash
 "$SCRIPTS/install-guards.sh" "$STATE_DIR/guards/own-work" --with-gh-shim

@@ -24,7 +24,9 @@
 #
 # Before typing the invocation it waits for bootstrap-window.sh to publish its
 # outcome (pane options), then runs trust-gate.sh on the pane's cwd. A blocked
-# bootstrap or an unsafe untrusted repo means nothing is typed. When the active
+# bootstrap or an unsafe untrusted repo means nothing is typed; a review window
+# first gets its PR's .claude/.mcp.json changes put back to the base branch
+# (trust-gate.sh neutralize) and launches when that makes it safe. When the active
 # profile has bucket_models.<bucket> (bucket = session name minus "AUTO-"),
 # `--model <m>` is added to the claude command. After launch it starts the
 # trust-dialog answerer (safe repos only) and window-watchdog.sh, detached.
@@ -154,6 +156,10 @@ case "$BOOTSTRAP_CMD" in
 esac
 
 trust=$("$SCRIPTS_DIR/trust-gate.sh" check "$LAUNCH_CWD" 2>&1) || true
+if [[ "$trust" == *".claude/.mcp.json changes"* && "$BOOTSTRAP_CMD" == *"--profile review"* ]]; then
+  "$SCRIPTS_DIR/trust-gate.sh" neutralize "$LAUNCH_CWD" >/dev/null 2>&1 || true
+  trust=$("$SCRIPTS_DIR/trust-gate.sh" check "$LAUNCH_CWD" 2>&1) || true
+fi
 case "$trust" in
   trusted|safe) ;;
   *)

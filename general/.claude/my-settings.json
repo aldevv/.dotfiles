@@ -8,20 +8,6 @@
     "deny": [
       "Read(**/.envrc)"
     ],
-    "ask": [
-      "Bash(glab api *notes*)",
-      "Bash(gh api *reviews*)",
-      "Bash(gh api *comments*)",
-      "Bash(gh pr comment *)",
-      "Bash(gh pr review *)",
-      "Bash(gh pr merge *)",
-      "Bash(glab mr note *)",
-      "Bash(glab mr merge *)",
-      "Skill(agentic-connector-development:open-pr)",
-      "Skill(agentic-connector-development:post-review-comments)",
-      "Skill(agentic-connector-development:respond-to-review)",
-      "Skill(agentic-connector-development:fix-pr-checks)"
-    ],
     "defaultMode": "bypassPermissions"
   },
   "autoMemoryEnabled": false,
