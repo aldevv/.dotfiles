@@ -32,7 +32,7 @@ Read it: `gh issue view <url> --json title,body,labels,comments` or `gh pr view 
 ## Step 2. Understand before changing
 
 - Read the issue/PR body and acceptance criteria. Read the surrounding code the ask touches. Match the repo's existing conventions.
-- For a review-feedback PR: for each human comment and CHANGES_REQUESTED point, decide the concrete fix. For each unresolved bot finding, first judge real-vs-false-positive; fix the real ones, and note the false positives in your summary (do not post anything).
+- For a review-feedback PR: for each human comment and CHANGES_REQUESTED point, decide the concrete fix. For each unresolved bot finding, first judge real-vs-false-positive; fix the real ones, and list the false positives in the closing block's `## Calls I made` (do not post anything).
 - For an assess-a-foreign-PR: build + test it, check it against the issue's acceptance criteria, and list what is missing before you touch anything.
 - **Before writing any code, check whether the ask is already done on the current default branch.** Grep the touched function/file for the requested change, and run `gh pr list --state merged --search "<keywords>" --limit 10` in this repo. A second ticket can report the same symptom independently and land on a different team; if a merged PR already covers it, stop and write the blocked note (Step 4's `.blocked.md`, or tell the operator interactively) naming that PR instead of implementing a duplicate. Re-run this check on a resumed PR too — a stale branch you're now fixing conflicts on may be stale precisely because someone else's fix already merged; check what merged there before treating the conflict as routine.
 
@@ -49,13 +49,13 @@ You wrote the change, so you don't review it. Follow `../../references/review-is
 - Spawn ONE fresh reviewer agent with only: `git diff <base>...HEAD` plus the working-tree diff, the changed-file list most-changed first, the issue/PR text, the project rules you loaded in Step 0, and the top 20 entries of the nearest `.claude/review-examples/severe.md`. It reviews the changed files first and cites a changed line for every finding.
 - Spawn 2 separate validator agents per BLOCKER/MAJOR finding (3 under `--no-subagents` passes, each a fresh agent), each given only the claim, `file:line`, diff path and check to run. A finding is kept only when 2 of them agree. Fix the findings that validate and re-run the build/tests.
 - Record severe items in the severe-examples file (reference section 5): own BLOCKER/MAJOR findings that survived validation, plus any review item on our PR that a human or bot marked severe and you judged real and fixed (`source: <login>`).
-- If you are running inside a subagent and can't spawn, skip the agents, review inline, mark findings `not isolated` and write `isolation: none` in the Step 4 summary.
+- If you are running inside a subagent and can't spawn, skip the agents, review inline, mark findings `not isolated` and write `isolation: none` on the closing block's `Checks:` line.
 
 ## Step 4. Commit locally, then stop
 
 - Commit with a clear message describing the change. Do NOT push. Do NOT open/refresh a PR.
 - Write the completion manifest so a same-day re-dispatch fast-paths instead of redoing the work: `"$AUTO_NEW_DAY_SCRIPTS_DIR/dispatch-done.sh" write --key <ITEM> --outcome <done|partial> --reason "<one line>"` (the bootstrap exports `$AUTO_NEW_DAY_SCRIPTS_DIR`, `$AUTO_NEW_DAY_DATE_DIR`, and the item key).
-- Print a short summary to the pane: what you changed, what you verified, any bot findings you judged false, and anything you left for the operator. This summary is what the operator reads in the morning; the diff is on the local branch for them to review and push.
+- End with the own-work closing block from `~/.claude/skills/report/references/format.md` (layout in `format-example.md`). It is what the operator reads in the morning; the diff is on the local branch for them to review and push.
 
 ## When you cannot proceed
 

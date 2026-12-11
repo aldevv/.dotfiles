@@ -86,7 +86,7 @@ FORBIDDEN, no exceptions, no profile flag, no domain-pack override:
 
 Scope: these bans bind the sweep and every window it dispatches, acting on their own. A command the operator types in a window (for example `merge it` in the ready-to-merge window, whose skill may then move or reassign the ticket as part of its merge handoff) is the operator acting, not the sweep; the gate hook still holds it until that typed approval.
 
-The sweep discovers work already assigned to the operator; it never assigns. Aside from the `todo_fallback` promotion above (one `save_issue` status change, within limits (a)-(e)), the only ticket-tracker writes the sweep makes are `list_diffs`/`list_comments` reads plus the Step 7d approved-PR archive bookkeeping in the sweep's own `state.json`/`done/` (never the tracker). Any OTHER `save_issue` / status-change / assignee-change call anywhere in the sweep is a bug.
+The sweep discovers work already assigned to the operator; it never assigns. Aside from the `todo_fallback` promotion above (one `save_issue` status change, within limits (a)-(e)) and an `inprogress` window moving its own still-`Todo` ticket to `In Progress` (see `skills/inprogress/SKILL.md`; the gate allows that one move for `$AUTO_NEW_DAY_TICKET` only), the only ticket-tracker writes the sweep makes are `list_diffs`/`list_comments` reads plus the Step 7d approved-PR archive bookkeeping in the sweep's own `state.json`/`done/` (never the tracker). Any OTHER `save_issue` / status-change / assignee-change call anywhere in the sweep is a bug.
 
 ## CRITICAL: local-only contract (binds every dispatched child)
 

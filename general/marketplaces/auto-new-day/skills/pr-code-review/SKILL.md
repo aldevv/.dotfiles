@@ -667,7 +667,7 @@ The verification log lives at `/tmp/pr-<N>-verification.md` and is preserved for
 | api-surface    | endpoint X is v2-only                | VERIFIED | cited | vendor docs confirm; PR docs.mdx also states |
 ```
 
-This log is NOT shown to the operator inline (it'd be noise); only summarized in the final wrap.
+This log is NOT shown to the operator inline (it'd be noise); its path goes on the closing block's `Files:` line.
 
 ## Step 5. Consolidate
 
@@ -691,7 +691,7 @@ Matching rules (a finding overlaps if ANY of these are true against an existing 
 
 Bots emit canonical wording; make the semantic match generous for them. Coderabbit's "Add error handling for the ignored return value" and a review-agent's "This return err is dropped" are the same finding.
 
-**CRITICAL: never silently drop a finding at consolidation.** Every consolidated finding surfaces into the Step 6b Hunk batch and the Step 6a table. Overlap information is a TAG on the finding (surfacing to the operator so they can decide), NOT a pre-filter that hides the finding from Hunk. The operator makes the drop decision at Step 8, not the skill.
+**CRITICAL: never silently drop a finding at consolidation.** Every consolidated finding surfaces into the Step 6b Hunk batch and the closing block's `## Findings`. Overlap information is a TAG on the finding (surfacing to the operator so they can decide), NOT a pre-filter that hides the finding from Hunk. The operator makes the drop decision at Step 8, not the skill.
 
 Tag each finding as follows:
 
@@ -705,7 +705,7 @@ Tag each finding as follows:
 
 Every tagged finding still lands in Hunk via Step 6b so the operator sees the full picture and decides in Step 8. Two phrasings that might describe the same issue: keep both, tag the newer one `overlap=maybe-dup` with a body note pointing at the possible dup. False drops are worse than minor duplication; the operator will skip the redundant ones during the ask loop.
 
-**Report the check ran.** The Step 6a table's header line MUST include a "dedup checked against N existing entries (H human, B bot)" note so the operator can see the check happened. If any of the three JSON files was empty (Step 1 returned no comments/reviews), print "no existing comments to dedup against" instead so it's obvious no coverage was possible.
+**Report the check ran.** The closing block's `Checks:` line MUST include `dedup checked against N existing entries (H human, B bot)` so the operator can see the check happened. If any of the three JSON files was empty (Step 1 returned no comments/reviews), it says `no existing comments to dedup against` instead.
 
 ### Comment phrasing
 
@@ -722,27 +722,22 @@ Comments are inline review notes, not essays. Match the operator's existing styl
 
 Examples in `references/examples.md`.
 
-## Step 5a. Approve verdict (rule-based)
+## Step 5a. Review verdict (rule-based)
 
-After the punch-list is final (deduped per Step 5), pick ONE tier per PR by walking these rules top-down; the first rule that matches wins. No score: self-scored percentages are uncalibrated (see `~/.claude/lazy/review.md`). Severity and evidence levels come from that rule file.
+After the punch-list is final (deduped per Step 5), pick ONE verdict per PR from `~/.claude/skills/report/references/format.md` by walking these rules top-down; the first rule that matches wins. No score: self-scored percentages are uncalibrated (see `~/.claude/lazy/review.md`). Severity and evidence levels come from that rule file.
 
-| # | Rule (first match wins) | Tier |
-| - | ----------------------- | ---- |
-| 1 | Any surviving BLOCKER (any evidence level) | **DO NOT APPROVE YET** |
-| 2 | Any MAJOR at `reproduced` or `cited`, OR 3+ MAJORs at any level, OR any INSIST'd (re-flagged, still unaddressed) finding | **APPROVE WITH CAUTION** |
-| 3 | 1-2 MAJORs, all at `traced` / `inferred` | **APPROVE WITH NOTES** |
-| 4 | No BLOCKER or MAJOR (MINORs only, or empty punch-list) | **SAFE TO APPROVE** |
+| # | Rule (first match wins) | Verdict |
+| - | ----------------------- | ------- |
+| 1 | Any surviving BLOCKER (any evidence level) | `⛔ Request changes` |
+| 2 | A MAJOR that must be fixed first: any MAJOR at `reproduced` or `cited`, OR 3+ MAJORs at any level, OR any INSIST'd (re-flagged, still unaddressed) finding | `⛔ Request changes` |
+| 3 | 1-2 MAJORs, all at `traced` / `inferred` | `💬 Comment` |
+| 4 | No BLOCKER or MAJOR (MINORs only, or empty punch-list) | `✅ Approve` |
 
 Adjustments, applied after the table:
-- If `OPERATOR_LOGIN == pr.author.login` (the operator is reviewing their own PR), drop the tier one level (you're biased).
+- If `OPERATOR_LOGIN == pr.author.login` (the operator is reviewing their own PR), move one row up (you're biased).
 - A finding whose validation passes disagreed counts at its downgraded evidence level (Step 5 already downgrades it), never at the stronger one.
 
-State the tier and the rule that fired in chat so the operator sees it before Hunk opens:
-
-```
-PR #<N> → <TIER>  (rule <#>: <one-line reason>)
-  counts: <X> BLOCKER(s), <Y> MAJOR(s) (<k> reproduced/cited), <Z> INSIST'd, <W> MINOR(s)
-```
+The verdict prints only as the closing block's verdict line (Step 9). Nothing else prints it.
 
 ## Step 5b. Persist the consolidated report
 
@@ -774,7 +769,7 @@ REPORT_PATH="$REPORT_DIR/pr-$PR_NUM-$SLUG-full.md"
 
 1. Header line: `# PR #<N>: <title>` (title verbatim from `.title` in the meta.json).
 2. Metadata block listing, in this order:
-   - **Approve verdict** first: `Approve: <TIER> (rule <#>)` (e.g. `Approve: APPROVE WITH NOTES (rule 3)`). The verdict is the first line so a reader scanning the archive sees it before the finding details.
+   - **Verdict** first: `Verdict: <verdict> (rule <#>)` (e.g. `Verdict: Comment (rule 3)`). The verdict is the first line so a reader scanning the archive sees it before the finding details.
    - **PR URL** (from `.html_url`).
    - **Author** (from `.author`).
    - **Created** (from `.created_at`, formatted as `YYYY-MM-DD HH:MM UTC` — trim the `T`/`Z` for readability).
@@ -783,7 +778,7 @@ REPORT_PATH="$REPORT_DIR/pr-$PR_NUM-$SLUG-full.md"
    - **Agent count** + **verifier counts** (per severity tier, run bookkeeping only, not printed on findings).
    - **Run timestamp** (this review's local ISO-8601).
 3. **PR description** section: a `## Description` heading followed by the PR body verbatim from `.body`. If `.body` is empty or null, write `_(no description provided)_`. Fence with `> ` block-quote prefix on every line so the description is visually distinct from this skill's own prose. This gives the reader the PR author's intent right next to the findings, so they don't have to switch to GitHub to read what the PR was for.
-4. The findings table from Step 6a (verbatim, same Sev / Evidence / File:Line / Headline columns).
+4. A findings table (Sev / Evidence / Checked / File:Line / Headline), the same rows in the same order as the Step 6b Hunk batch: BLOCKERs first, MAJORs next, MINORs last, by evidence strength within each.
 5. One subsection per finding with the FULL comment body, the diff excerpt, the verifier verdict(s), and the resolved evidence level. BLOCKERs first, MAJORs next, MINORs last.
 6. Link to the verification audit log at `/tmp/pr-<N>-verification.md` and instruction to copy it into the same persisted dir if the operator wants the FALSE-drop history retained.
 7. List of agents that ran (angles) and their individual report paths (`/tmp/pr-<N>.agent<K>.md`) so the operator can dig deeper.
@@ -868,37 +863,21 @@ Rules baked into the script:
 
 Suggest the operator add `.pr/` to the repo's `.gitignore` or `.git/info/exclude`. The log is per-operator review state, not part of the project. The skill itself never commits `.pr/` and never blocks on its presence in `git status`.
 
-## Step 6. Print findings table + open Hunk with EVERY finding attached
+## Step 6. Open Hunk with EVERY finding attached
 
-The operator decides what to post by scanning the full picture once: a table of every surviving finding plus an open Hunk TUI showing every comment on its diff anchor. Do NOT filter or ask anything yet — open ALL findings first, then ask in Step 7.
+The operator decides what to post by scanning the full picture once: an open Hunk TUI showing every surviving finding on its diff anchor. Do NOT filter or ask anything yet — open ALL findings first, then ask in Step 7.
 
-**Hunk opens by DEFAULT for every PR.** The only reasons to skip Hunk are the two cases enumerated in Step 6c. "Recommendation is SAFE TO APPROVE" is NOT one of them — an approve verdict still gets a Hunk pane (with existing reviewer threads attached, if any) so the operator can eyeball the diff before hitting approve. Do not silently skip Hunk because the punch-list is short; if you are skipping it, Step 6c REQUIRES you to print the one-line reason in chat.
+**Hunk opens by DEFAULT for every PR.** The only reasons to skip Hunk are the two cases enumerated in Step 6c. An `✅ Approve` verdict is NOT one of them — an approve verdict still gets a Hunk pane (with existing reviewer threads attached, if any) so the operator can eyeball the diff before hitting approve. Do not silently skip Hunk because the punch-list is short; if you are skipping it, Step 6c REQUIRES you to print the one-line reason in chat.
 
-### Step 6a. Print the findings table
+### Step 6a. No findings table in chat
 
-Print one Markdown table per PR to the user before opening Hunk. Skip it when `$AUTO_NEW_DAY_WINDOW` is set: the caller's closing block carries the findings, and a second table above it only repeats them. Columns:
-
-| # | Sev | Evidence | Checked | Mode(s) | File:Line | Headline |
-| - | --- | ---- | -------- | ------- | --------- | -------- |
-| 1 | BLOCKER | reproduced | evidence/01-repro.log | docs + trace + repro | src/foo.go:42 | wrong type breaks downstream consumer |
-| 2 | MAJOR   | cited | vendor docs link | docs + trace         | src/bar.go:18 | items emitted twice across pages |
-| 3 | MAJOR   | traced | qux.go:55 → map.go:12 | trace                | src/qux.go:55 | role mapping mismatch (1 nuance) |
-| 4 | BLOCKER | traced | baz.go:17 → baz.go:18 | obvious              | src/baz.go:18 | nil deref on next line (no guard) |
-| 5 | MINOR   | traced | baz.go:91 | —                    | src/baz.go:91 | repeated literal could be a const |
-
-Rules (canonical format spec lives in the shared hunk references — [`~/.claude/skills/report/references/format.md`](~/.claude/skills/report/references/format.md) for the finding marker + verdict/report block, and [`diff-note-format.md`](~/.claude/skills/report/references/diff-note-format.md) for the Hunk note shape; keep every surface consistent with them):
-- BLOCKERs first, MAJORs next, MINORs last. Within tier, sort by evidence strength desc.
-- The Checked column holds the `checked:` pointer (evidence file, doc link, or `file:line → file:line` hops). Every surfaced row carries one by construction (FALSE / weak-evidence NUANCED rows were dropped at Step 4). It tells the operator what was actually run or read, per `~/.claude/lazy/review.md` (section "Evidence level and what was checked").
-- A runtime-behavior finding below `reproduced` MUST say "not reproduced: <reason>" in its comment body (`~/.claude/lazy/review.md`).
-- Headline is the one-line lede of the comment body (under ~70 chars). Not the full body.
-- `#` matches the order the ask loop will walk in Step 8.
-- If a PR has zero surviving findings, print one line per PR saying so and STILL proceed to Step 6b — existing reviewer threads (`[THREAD]` entries) may still need a Hunk pane. Only after Step 6b's filter shows zero `[NEW]` AND zero eligible `[THREAD]` entries does Step 6c's "nothing to attach" clause fire.
+Do not print a findings table. The findings go in the closing block's `## Findings` (format.md, Step 9) and in the Step 5b report on disk. A runtime-behavior finding below `reproduced` MUST say "not reproduced: <reason>" in its comment body (`~/.claude/lazy/review.md`). Number findings in the order the ask loop will walk them in Step 8. A PR with zero surviving findings STILL proceeds to Step 6b: existing reviewer threads (`[THREAD]` entries) may still need a Hunk pane. Only after Step 6b's filter shows zero `[NEW]` AND zero eligible `[THREAD]` entries does Step 6c's "nothing to attach" clause fire.
 
 ### Step 6b. Open Hunk with EVERY finding + every existing reviewer thread
 
 **CRITICAL: open Hunk via `Skill(report)` — do NOT hand-roll the `tmux split-window`.** The report skill opens Hunk with the fixed, correct geometry: `-h -l 70% -t "$TMUX_PANE"` (Hunk to the RIGHT). If you need to scope the diff (exclude `vendor/`, generated files, lockfiles), pass the pathspec through the report skill's args or its range — do NOT open your own `hunk diff … -v` pane. Hunk is ALWAYS the RIGHT pane (`-h`); the answer-draft / notes pager is ALWAYS BELOW (`-v`). NEVER swap them (Hunk `-v` below + pager `-h` right is the exact bug this rule prevents). If a Hunk pane already exists in the window, reuse it instead of opening a second.
 
-After all tables print, invoke the `report` skill in its **fast path** with EVERY consolidated finding attached AND every eligible existing reviewer thread from Step 1. **"Every consolidated finding"** = every row that survived Step 4 verification (VERIFIED, NUANCED at `traced` or stronger, or a split kept on `reproduced`/`cited`), regardless of Step 5's overlap tags, regardless of severity, regardless of the operator's likely eventual disposition. The Hunk pane is the operator's read-out; the skill does not pre-filter it.
+Invoke the `report` skill in its **fast path** with EVERY consolidated finding attached AND every eligible existing reviewer thread from Step 1. **"Every consolidated finding"** = every row that survived Step 4 verification (VERIFIED, NUANCED at `traced` or stronger, or a split kept on `reproduced`/`cited`), regardless of Step 5's overlap tags, regardless of severity, regardless of the operator's likely eventual disposition. The Hunk pane is the operator's read-out; the skill does not pre-filter it.
 
 The mandate is explicit:
 
@@ -907,7 +886,7 @@ The mandate is explicit:
 - Severity-downgraded rows (BLOCKER → MAJOR, MAJOR → MINOR after verifier NUANCE) — land in the batch at their final severity, not their initial one.
 - MINORs — land regardless of evidence level, as long as they passed Step 4.
 
-The Step 6a table shows the SAME set of rows as the Hunk batch, in the same order. If a row is in the table but not in Hunk (or vice versa), that's a skill bug — the two views MUST be consistent. Step 7's "reduce to 1-5" is the ONLY place a survivor gets hidden, and it's operator-gated.
+The closing block's `## Findings` and the Step 5b report show the SAME set of rows as the Hunk batch, in the same order. A row in one but not the other is a skill bug: the views MUST be consistent. Step 7's "reduce to 1-5" is the ONLY place a survivor gets hidden, and it's operator-gated.
 
 **Before calling Skill(report), write the full comment batch to `/tmp/pr-<N>-comments.json`** using `newLine` anchors so each comment lands on the exact `+` line it references (never on a hunk position that resolves to an unchanged context line). The batch combines two categories:
 
@@ -959,14 +938,13 @@ Hunk always splits its TUI off the calling Claude's pane. For single-PR runs the
 
 ### Step 6c. Skipping Hunk
 
-Skip Step 6b ONLY in these two enumerated cases. Every other run opens Hunk, including runs where the Step 5a verdict is SAFE TO APPROVE.
+Skip Step 6b ONLY in these two enumerated cases. Every other run opens Hunk, including runs where the Step 5a verdict is `✅ Approve`.
 
 1. **Missing tools.** `tmux` is not running, OR the `hunk` CLI is not on `$PATH`. Print one line saying which is missing (`hunk skipped: tmux not running` or `hunk skipped: hunk CLI not found on $PATH`) and continue to Step 7.
 2. **Nothing to attach.** After building the Step 6b JSON, BOTH counters are zero: zero `[NEW]` findings survived Step 5 AND zero `[THREAD]` entries survived the Step 6b filters (all threads were already-engaged, bot-authored, empty, or deduped). Print `hunk skipped: no new findings and no eligible existing threads to attach` and continue to Step 7.
 
-If EITHER (a) the tools are available AND (b) at least one `[NEW]` or `[THREAD]` entry exists, Hunk opens. Do not gate Hunk on the Step 5a tier, on operator preference guessed from context, or on "this looks like an approve" — none of those are in this list.
+If EITHER (a) the tools are available AND (b) at least one `[NEW]` or `[THREAD]` entry exists, Hunk opens. Do not gate Hunk on the Step 5a verdict, on operator preference guessed from context, or on "this looks like an approve" — none of those are in this list.
 
-The findings table from Step 6a still prints regardless of which branch fires.
 
 ## Step 7. Ask the operator whether to reduce findings (yes/no)
 
@@ -1167,23 +1145,7 @@ threads: <R> replied, <S> skipped, <F> filtered (already-engaged / bot / empty)
 
 ## Step 9. Wrap
 
-After every PR's ask loop finishes, print ONE summary block. Skip it when `$AUTO_NEW_DAY_WINDOW` is set (the caller's closing block is the only report; put these paths in its context file instead). The `→` part is the verdict word from `format.md` (`Approve` / `Comment` / `Request changes`), never a percentage:
-
-```
-posted <K> comments across <M> PR(s):
-  PR #<N1>: <K1> posted, <S1> skipped, <F1> filtered  →  <verdict>
-  PR #<N2>: <K2> posted, <S2> skipped, <F2> filtered  →  <verdict>
-full reports:
-  <REPO1>/.inreview/<DATE>/auto-new-day:pr-code-review/pr-<N1>-<slug1>-full.md
-  <REPO2>/.inreview/<DATE>/auto-new-day:pr-code-review/pr-<N2>-<slug2>-full.md
-per-PR logs appended this run (layout: per-repo or parent, picked at Step 0a):
-  <PR_LOG_1>
-  <PR_LOG_2>
-audit logs: /tmp/pr-<N1>-verification.md, /tmp/pr-<N2>-verification.md, ...
-(browse with `reviews`, fzf picks any report from today; `reviews --all` for any date)
-```
-
-Nothing else. No recap of skipped findings, no encouragement.
+After every PR's ask loop finishes, end with the review closing block from `~/.claude/skills/report/references/format.md` (layout in `format-example.md`), one per PR. The verdict line carries the Step 5a verdict; findings go in `## Findings`; the full report, the per-PR log and the audit log (`/tmp/pr-<N>-verification.md`) go on `Files:`. Under `$AUTO_NEW_DAY_WINDOW` the caller prints the block instead and this step prints nothing. Print it once, last; nothing after it.
 
 ### Step 9a. Dispatched-session snapshot hook (conditional)
 
@@ -1192,7 +1154,7 @@ A dispatching system (one that fans this skill out to async sessions and wants a
 - `$AUTO_NEW_DAY_DATE_DIR` — the per-run archive directory (existence of this var is the gate).
 - `$AUTO_NEW_DAY_SNAPSHOT_CMD` — a shell-evaluable command string that performs the snapshot. The dispatching system owns the command's content; this skill just runs it.
 
-If both are set, eval the command after the wrap summary. Otherwise skip the step entirely (operator invoked the skill directly outside any dispatch flow).
+If both are set, eval the command before the closing block prints. Otherwise skip the step entirely (operator invoked the skill directly outside any dispatch flow).
 
 ```bash
 if [ -n "${AUTO_NEW_DAY_DATE_DIR:-}" ] && [ -n "${AUTO_NEW_DAY_SNAPSHOT_CMD:-}" ]; then
@@ -1204,7 +1166,7 @@ Best-effort; never block on this. The dispatching system is responsible for maki
 
 ## Step 9b. Approving the PR (only on explicit operator request)
 
-The skill does NOT auto-approve based on Step 5a's score. The approve verdict is INFORMATION for the operator; the operator decides whether to approve.
+The skill does NOT auto-approve based on Step 5a's verdict. The approve verdict is INFORMATION for the operator; the operator decides whether to approve.
 
 When the operator says "approve" (or "approve PR #N", "go ahead and approve") after the wrap, the default action is `gh pr review --approve` with NO body. No "LGTM", no "looks good", no summary of the review.
 
@@ -1214,7 +1176,7 @@ gh pr review "$PR_NUM" --repo "$OWNER/$REPO" --approve
 
 Do NOT add `--body "<anything>"` unless the operator explicitly tells you to ("approve with a comment", "approve and say <text>", "approve with body: <text>"). A bodiless approve is the default; an approve-with-body requires an explicit operator instruction in the same message.
 
-When the operator says "approve" but the Step 5a tier is "APPROVE WITH CAUTION" or "DO NOT APPROVE YET", surface the mismatch once before running the command: "Step 5a verdict was <TIER> (rule <#>: <reason>); still want to approve?" then act on the operator's confirmation. The mismatch check happens only once per `approve` request; if the operator confirms, do it and don't re-litigate.
+When the operator says "approve" but the Step 5a verdict is `⛔ Request changes` or `💬 Comment`, surface the mismatch once before running the command: "Step 5a verdict was <verdict> (rule <#>: <reason>); still want to approve?" then act on the operator's confirmation. The mismatch check happens only once per `approve` request; if the operator confirms, do it and don't re-litigate.
 
 If the operator says "approve all" after a multi-PR run, do the bodiless approve in sequence for every PR whose punch-list was walked. Still apply the mismatch check per PR; one "yes, approve all even the cautious ones" covers the whole batch.
 

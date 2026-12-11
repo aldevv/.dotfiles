@@ -157,6 +157,49 @@ assert_eq "no token in print mode" "" "$(approve 'push it' sess-1 CLAUDE_CODE_EN
 assert_eq "no token outside AUTO" "" "$(approve 'push it' sess-1 -u AUTO_NEW_DAY_DATE_DIR AUTO_NEW_DAY_TMUX_SESSION=work)"
 reset_tokens
 
+# --- own work: a push or PR write that only touches the operator's own work needs no approval ---
+OWN="$T/own"
+# $1=dir, $2=email: a repo cloned from (or pushing to) $OWN/remote.git as that identity.
+own_repo() {
+  git init -q -b main "$1"
+  git -C "$1" config user.email "$2"
+  git -C "$1" config user.name "${2%@*}"
+  git -C "$1" config commit.gpgsign false
+  git -C "$1" remote add origin "${3:-$OWN/remote.git}"
+}
+git init -q --bare -b main "$OWN/remote.git"
+own_repo "$OWN/mine" me@example.com
+git -C "$OWN/mine" commit -q --allow-empty -m mine && git -C "$OWN/mine" push -q -u origin main 2>/dev/null
+own_payload() { jq -nc --arg c "$1" --arg cwd "$2" '{session_id: "sess-own", cwd: $cwd, tool_name: "Bash", tool_input: {command: $c}}'; }
+check "own: push to own default branch allowed" allow "$(own_payload 'git push origin main' "$OWN/mine")"
+check "own: bare push allowed" allow "$(own_payload 'git push' "$OWN/mine")"
+check "own: new branch allowed" allow "$(own_payload 'git push -u origin HEAD:feature-x' "$OWN/mine")"
+check "own: cd into own repo then push allowed" allow "$(own_payload "cd $OWN/mine && git push origin main" "$T/cwd")"
+check "own: -C into own repo allowed" allow "$(own_payload "git -C $OWN/mine push origin main" "$T/cwd")"
+check "own: cd in a subshell keeps the gate" deny "$(own_payload "(cd $OWN/mine) ; git push origin main" "$T/cwd")"
+check "own: GIT_DIR keeps the gate" deny "$(own_payload 'GIT_DIR=/elsewhere git push origin main' "$OWN/mine")"
+check "own: --all keeps the gate" deny "$(own_payload 'git push --all origin' "$OWN/mine")"
+check "own: branch deletion keeps the gate" deny "$(own_payload 'git push origin :feature-x' "$OWN/mine")"
+check "own: tag push keeps the gate" deny "$(own_payload 'git push origin refs/tags/v1' "$OWN/mine")"
+git clone -q "$OWN/remote.git" "$OWN/theirs" 2>/dev/null
+git -C "$OWN/theirs" -c user.email=them@example.com -c user.name=them -c commit.gpgsign=false commit -q --allow-empty -m theirs
+git -C "$OWN/theirs" push -q origin HEAD:shared 2>/dev/null
+check "own: someone else's branch keeps the gate" deny "$(own_payload 'git push origin HEAD:shared' "$OWN/mine")"
+git -C "$OWN/theirs" push -q origin HEAD:main 2>/dev/null
+git -C "$OWN/theirs" -c user.email=them@example.com -c user.name=them -c commit.gpgsign=false commit -q --allow-empty -m theirs2
+git -C "$OWN/theirs" push -q origin HEAD:shared 2>/dev/null
+check "own: default branch with other authors keeps the gate" deny "$(own_payload 'git push origin main' "$OWN/mine")"
+git init -q --bare -b main "$OWN/foreign.git"
+own_repo "$OWN/foreign-seed" them@example.com "$OWN/foreign.git"
+git -C "$OWN/foreign-seed" commit -q --allow-empty -m theirs && git -C "$OWN/foreign-seed" push -q origin main 2>/dev/null
+git clone -q "$OWN/foreign.git" "$OWN/foreign" 2>/dev/null
+git -C "$OWN/foreign" config user.email me@example.com
+check "own: repo with none of my commits keeps the gate" deny "$(own_payload 'git push origin HEAD:my-new-branch' "$OWN/foreign")"
+assert_eq "own: denial says why" 1 "$(run_hook pre "$(own_payload 'git push origin HEAD:my-new-branch' "$OWN/foreign")" | grep -c 'Not own work: you have no commits')"
+check "own: not a repo keeps the gate" deny "$(own_payload 'git push origin main' "$T/cwd")"
+check "own: own-work helper is protected" deny "$(bash_payload 'echo x > "$SCRIPTS/own_work.py"')"
+reset_tokens
+
 # --- outside AUTO windows the gate is silent ---
 outside=(-u AUTO_NEW_DAY_DATE_DIR AUTO_NEW_DAY_TMUX_SESSION=work)
 assert_eq "outside AUTO: push not gated" "" "$(run_hook pre "$(bash_payload 'git push')" "${outside[@]}")"
@@ -201,5 +244,16 @@ jq -n --arg h "$sha" '{head: $h, items: [{name: "tests", pass: true, evidence: "
 assert_eq "pre-push: token and checklist pass" pass "$(pre_push)"
 reset_tokens
 assert_eq "pre-push: operator shell override works" pass "$(cd "$T/repo" && printf 'refs/heads/x %s refs/heads/x 0000000000000000000000000000000000000000\n' "$sha" | env -u TMUX -u CLAUDECODE -u AUTO_NEW_DAY_DATE_DIR AUTO_NEW_DAY_APPROVED=1 "$GUARDS/hooks/pre-push" >/dev/null 2>&1 && echo pass || echo blocked)"
+
+# pre-push and gh shim: own work needs no token or checklist; anything else still does.
+# $1=repo, $2=remote ref; prints pass/blocked for a push of HEAD there with no token.
+own_pre_push() { (cd "$1" && printf 'refs/heads/main %s %s 0000000000000000000000000000000000000000\n' "$(git rev-parse HEAD)" "$2" | "${shim_env[@]}" AUTO_NEW_DAY_TICKET=ABC-2 "$GUARDS/hooks/pre-push" origin url >/dev/null 2>&1) && echo pass || echo blocked; }
+reset_tokens
+assert_eq "pre-push: own new branch passes without token" pass "$(own_pre_push "$OWN/mine" refs/heads/feature-z)"
+assert_eq "pre-push: someone else's branch blocked" blocked "$(own_pre_push "$OWN/mine" refs/heads/shared)"
+assert_eq "pre-push: foreign repo blocked" blocked "$(own_pre_push "$OWN/foreign" refs/heads/my-new-branch)"
+assert_eq "pre-push: tag blocked" blocked "$(own_pre_push "$OWN/mine" refs/tags/v1)"
+assert_eq "shim: pr create in own repo passes without token" "REAL gh pr create --title t" "$(cd "$OWN/mine" && shim gh pr create --title t)"
+assert_eq "shim: pr create in foreign repo blocked" "" "$(cd "$OWN/foreign" && shim gh pr create --title t)"
 
 finish

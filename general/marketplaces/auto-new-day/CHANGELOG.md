@@ -4,6 +4,15 @@ Newest first. One entry per `.claude-plugin/plugin.json` version; the pre-commit
 
 **Rollback:** find the commit that set a version with `git log --oneline -S'"version": "<X>"' -- <plugin>/.claude-plugin/plugin.json`, then `git revert <sha>` (or `git checkout <sha> -- <plugin>/<file>` for one file), bump the version, add an entry here, and reinstall (`claude plugin marketplace update <m> && claude plugin update <p>@<m>`).
 
+## 0.1.60 (2026-12-11)
+- Push gate, git pre-push guard and gh shim: a push or PR write on the operator's own work needs no `approve push` token or checklist. Own work (`scripts/own_work.py`): the repo's remote already has a commit of theirs (or has no branches yet), and every target branch is new, carries their open PR, or holds only their commits (a default branch only when its last 50 commits are all theirs); for `gh pr edit|ready|close|...` the PR is theirs. Someone else's branch or PR, a repo with none of their commits, tags, `--all`, deletions, `GIT_DIR`, and any failed lookup keep the gate. The denial now says why it isn't own work.
+- `gate-hook.py pre` timeout 5s to 30s (the own-work lookups hit the network; the check gives up after 20s and keeps the gate).
+- `own_work.py` is protected like the other gate files.
+
+## 0.1.59 (2026-12-11)
+- The report skill's `format.md` is the only closing-block spec. `fix-bug`, `impl` and `pr-code-review` end with it: no chat recap, no `## Evidence breakdown` print, no per-PR findings table, no approve tiers (`pr-code-review` maps its rules to `⛔ Request changes`, `💬 Comment`, `✅ Approve`), no final summary block. `window-rules.md`: missing outside work is a `## Your move` item, and a message to send goes to a file in the item folder.
+- `inprogress` windows move their own ticket from `Todo` to `In Progress` before the worker starts, so a hand-picked or fallback-promoted ticket no longer stays `Todo` while it's being worked. The gate allows exactly that move: `save_issue` with only `id` and a started state, for `$AUTO_NEW_DAY_TICKET`, when today's dispatch payload for it is in the `inprogress` bucket.
+
 ## 0.1.58 (2026-12-11)
 - `trust-gate.sh`: a PR that deletes `.claude/` or `.mcp.json` files no longer counts as an agent-config change (a deletion loads nothing), so it neither blocks nor gets the deleted files restored as untracked copies by `neutralize`.
 - Dropped the 0.1.57 notes and tests for a PermissionRequest hook that was never applied; `create-work-hooks --auto` removes the `permissions.ask` rules that caused the prompts instead.
