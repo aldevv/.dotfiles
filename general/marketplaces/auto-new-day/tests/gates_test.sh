@@ -200,25 +200,6 @@ assert_eq "pre-push: token but no checklist blocked" blocked "$(pre_push)"
 jq -n --arg h "$sha" '{head: $h, items: [{name: "tests", pass: true, evidence: "ok"}], operator_approved: ""}' >"$DATE_DIR/dispatch/ABC-1.checklist.json"
 assert_eq "pre-push: token and checklist pass" pass "$(pre_push)"
 reset_tokens
-# --- PermissionRequest: an ask rule must never leave an AUTO window waiting on a dialog ---
-# $1=payload, rest=env overrides; prints "<behavior>" or "none" when the hook says nothing.
-permission_of() {
-  local p=$1
-  shift
-  run_hook permission "$p" "$@" | jq -r '.hookSpecificOutput.decision.behavior // "none"' 2>/dev/null | grep . || echo none
-}
-reset_tokens
-assert_eq "permission: gh api comments GET allowed" allow "$(permission_of "$(bash_payload "gh api --paginate repos/o/r/pulls/141/comments --jq '.[]|.body' | head")")"
-assert_eq "permission: gh api reviews GET allowed" allow "$(permission_of "$(bash_payload 'OWNER=o; gh api "repos/$OWNER/r/pulls/1/reviews"')")"
-assert_eq "permission: comment POST denied" deny "$(permission_of "$(bash_payload 'gh api repos/o/r/issues/1/comments -f body=hi')")"
-assert_eq "permission: merge denied" deny "$(permission_of "$(bash_payload 'gh pr merge 12 --squash')")"
-assert_eq "permission: AskUserQuestion denied" deny "$(permission_of "$(tool_payload AskUserQuestion '{"questions":[]}')")"
-assert_eq "permission: ExitPlanMode allowed" allow "$(permission_of "$(tool_payload ExitPlanMode '{"plan":"x"}')")"
-approve 'merge it' >/dev/null
-assert_eq "permission: merge with operator token allowed" allow "$(permission_of "$(bash_payload 'gh pr merge 12 --squash')")"
-reset_tokens
-assert_eq "permission: outside AUTO says nothing" none "$(permission_of "$(bash_payload 'gh api repos/o/r/pulls/1/comments')" -u AUTO_NEW_DAY_DATE_DIR AUTO_NEW_DAY_TMUX_SESSION=main)"
-
 assert_eq "pre-push: operator shell override works" pass "$(cd "$T/repo" && printf 'refs/heads/x %s refs/heads/x 0000000000000000000000000000000000000000\n' "$sha" | env -u TMUX -u CLAUDECODE -u AUTO_NEW_DAY_DATE_DIR AUTO_NEW_DAY_APPROVED=1 "$GUARDS/hooks/pre-push" >/dev/null 2>&1 && echo pass || echo blocked)"
 
 finish

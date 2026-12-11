@@ -69,7 +69,7 @@ agent_config_changes() {
   local top=$1 base=$2
   local specs=(':(glob)**/.claude/**' ':(glob)**/.mcp.json')
   {
-    git -C "$top" diff --name-only "$base" -- "${specs[@]}"
+    git -C "$top" diff --name-only --diff-filter=d "$base" -- "${specs[@]}"
     git -C "$top" ls-files --others --exclude-standard -- "${specs[@]}"
   } | sort -u
 }

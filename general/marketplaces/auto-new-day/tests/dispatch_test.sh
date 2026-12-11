@@ -78,6 +78,10 @@ g -C "$MAIN" worktree add -q "$SCR/wt-mcp" -b mcp 2>/dev/null
 echo '{}' >"$SCR/wt-mcp/.mcp.json"
 has "untracked .mcp.json is unsafe" '^unsafe: .*\.mcp\.json' "$("$SCRIPTS/trust-gate.sh" check "$SCR/wt-mcp")"
 
+g -C "$MAIN" worktree add -q "$SCR/wt-del" -b del 2>/dev/null
+g -C "$SCR/wt-del" rm -q -r .claude && g -C "$SCR/wt-del" commit -qm del
+eq "deleting .claude config is safe" "safe" "$("$SCRIPTS/trust-gate.sh" check "$SCR/wt-del")"
+
 mkdir -p "$SCR/plain"
 has "untrusted non-git dir is unsafe" '^unsafe: ' "$("$SCRIPTS/trust-gate.sh" check "$SCR/plain")"
 

@@ -4,8 +4,11 @@ Newest first. One entry per `.claude-plugin/plugin.json` version; the pre-commit
 
 **Rollback:** find the commit that set a version with `git log --oneline -S'"version": "<X>"' -- <plugin>/.claude-plugin/plugin.json`, then `git revert <sha>` (or `git checkout <sha> -- <plugin>/<file>` for one file), bump the version, add an entry here, and reinstall (`claude plugin marketplace update <m> && claude plugin update <p>@<m>`).
 
+## 0.1.58 (2026-12-11)
+- `trust-gate.sh`: a PR that deletes `.claude/` or `.mcp.json` files no longer counts as an agent-config change (a deletion loads nothing), so it neither blocks nor gets the deleted files restored as untracked copies by `neutralize`.
+- Dropped the 0.1.57 notes and tests for a PermissionRequest hook that was never applied; `create-work-hooks --auto` removes the `permissions.ask` rules that caused the prompts instead.
+
 ## 0.1.57 (2026-12-11)
-- AUTO windows never wait on a permission dialog. `permissions.ask` rules (e.g. `Bash(gh api *comments*)`) prompt even under `--dangerously-skip-permissions`, which stalled every window on 2026-12-11. A new PermissionRequest hook (`gate-hook.py permission`) answers each prompt: allow when the gate allows the call, deny with the gate's guidance otherwise, deny `AskUserQuestion` with "decide and log it", allow `ExitPlanMode`.
 - Review windows launch when the PR changes `.claude/` or `.mcp.json`: `tmux-dispatch.sh` puts those paths back to the base branch first (`trust-gate.sh neutralize`) instead of blocking. Own-work windows still block.
 - Review windows launch when the worktree `.envrc` fails to load (a review needs no credentials). Own-work windows still block.
 - Engine Step 1b: run `install-guards.sh` in its own Bash call; bundled with other writes the gate refuses the whole call.
