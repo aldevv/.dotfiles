@@ -4,6 +4,12 @@ Newest first. One entry per `.claude-plugin/plugin.json` version; the pre-commit
 
 **Rollback:** find the commit that set a version with `git log --oneline -S'"version": "<X>"' -- <plugin>/.claude-plugin/plugin.json`, then `git revert <sha>` (or `git checkout <sha> -- <plugin>/<file>` for one file), bump the version, add an entry here, and reinstall (`claude plugin marketplace update <m> && claude plugin update <p>@<m>`).
 
+## 0.1.57 (2026-12-11)
+- AUTO windows never wait on a permission dialog. `permissions.ask` rules (e.g. `Bash(gh api *comments*)`) prompt even under `--dangerously-skip-permissions`, which stalled every window on 2026-12-11. A new PermissionRequest hook (`gate-hook.py permission`) answers each prompt: allow when the gate allows the call, deny with the gate's guidance otherwise, deny `AskUserQuestion` with "decide and log it", allow `ExitPlanMode`.
+- Review windows launch when the PR changes `.claude/` or `.mcp.json`: `tmux-dispatch.sh` puts those paths back to the base branch first (`trust-gate.sh neutralize`) instead of blocking. Own-work windows still block.
+- Review windows launch when the worktree `.envrc` fails to load (a review needs no credentials). Own-work windows still block.
+- Engine Step 1b: run `install-guards.sh` in its own Bash call; bundled with other writes the gate refuses the whole call.
+
 ## 0.1.56 (2026-12-10)
 - `prs-status-tray`: opening the menu (left or right click) marks every PR seen and turns the bubble gray. "Mark all as seen" is gone.
 - New bucket flow skills `/auto-new-day:inreview`, `inprogress`, `inreview-others` and `ready-to-merge`: the entrypoint every sweep window runs. A flow resolves the worker from `bucket_skills[<bucket>]` and runs it with the args unchanged; workers and `bucket_skills` are unchanged.
