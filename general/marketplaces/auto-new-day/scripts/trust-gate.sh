@@ -12,6 +12,13 @@
 #                             origin/<default branch> (untracked files count)
 #       unsafe: <reason>   3  do not launch; write the reason to blocked.md
 #
+#   trust-gate.sh neutralize <dir>
+#     Review checkouts only. Puts every changed .claude/ and .mcp.json path
+#     back to origin/<default branch> in the working tree (added ones are
+#     removed) so a teammate's PR can't load its own hooks, skills or MCP
+#     servers into an unattended session. Commits stay untouched, so
+#     `git diff <base>...HEAD` still shows them. Prints the restored paths.
+#
 #   trust-gate.sh answer <pane> [--timeout <secs>]
 #     Watches <pane> (a tmux target, e.g. %12) until claude is ready or the
 #     trust dialog shows. On the dialog it selects "Yes, I trust this folder"
@@ -114,6 +121,25 @@ cmd_check() {
   echo safe
 }
 
+cmd_neutralize() {
+  local dir=${1:-} top base path
+  [ -n "$dir" ] || usage
+  top=$(git -C "$dir" rev-parse --show-toplevel)
+  base=$(default_base "$top")
+  [ -n "$base" ] || {
+    echo "no origin default branch in $top" >&2
+    exit 3
+  }
+  agent_config_changes "$top" "$base" | while IFS= read -r path; do
+    if git -C "$top" cat-file -e "$base:$path" 2>/dev/null; then
+      git -C "$top" restore --source="$base" --worktree -- "$path"
+    else
+      rm -f -- "$top/$path"
+    fi
+    echo "$path"
+  done
+}
+
 cmd_answer() {
   local pane=${1:-} timeout_s=60
   [ -n "$pane" ] || usage
@@ -160,6 +186,10 @@ case "${1:-}" in
   check)
     shift
     cmd_check "$@"
+    ;;
+  neutralize)
+    shift
+    cmd_neutralize "$@"
     ;;
   answer)
     shift

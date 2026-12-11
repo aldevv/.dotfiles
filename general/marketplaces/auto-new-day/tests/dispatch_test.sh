@@ -100,7 +100,7 @@ if command -v direnv >/dev/null 2>&1; then
 
   # $1=window/item name, $2=repo dir, $3=invocation, $4=session; prints dispatch status
   dispatch() {
-    local boot="bash '$SCRIPTS/bootstrap-window.sh' --profile review --date-dir '$DATE_DIR' --repo-dir '$2' --window '$1' --final-cwd '$2'"
+    local boot="bash '$SCRIPTS/bootstrap-window.sh' --profile ${PROFILE:-review} --date-dir '$DATE_DIR' --repo-dir '$2' --window '$1' --final-cwd '$2'"
     "$SCRIPTS/tmux-dispatch.sh" "${4:-fixtest-dispatch}" "$1" "$2" "$boot" "$3"
   }
 
@@ -112,23 +112,37 @@ if command -v direnv >/dev/null 2>&1; then
 
   g -C "$MAIN" worktree add -q "$SCR/wt-diff" -b diff 2>/dev/null
   echo 'export FIXTEST_VAR=2' >"$SCR/wt-diff/.envrc"
-  has "different .envrc: blocked" '^blocked: .*review-diff\.blocked\.md$' "$(dispatch diff "$SCR/wt-diff" "echo launched > '$SCR/diff.launched'")"
+  has "different .envrc, own-work: blocked" '^blocked: .*review-diff\.blocked\.md$' "$(PROFILE=own-work dispatch diff "$SCR/wt-diff" "echo launched > '$SCR/diff.launched'")"
   sleep 2
-  [ ! -e "$SCR/diff.launched" ] && pass "different .envrc: nothing typed" || fail "different .envrc: nothing typed"
-  has "different .envrc: blocked.md says why" 'envrc failed' "$(cat "$DATE_DIR/dispatch/review-diff.blocked.md" 2>/dev/null)"
+  [ ! -e "$SCR/diff.launched" ] && pass "different .envrc, own-work: nothing typed" || fail "different .envrc, own-work: nothing typed"
+  has "different .envrc, own-work: blocked.md says why" 'envrc failed' "$(cat "$DATE_DIR/dispatch/review-diff.blocked.md" 2>/dev/null)"
   (cd "$SCR/wt-diff" && direnv exec . true >/dev/null 2>&1) && fail "different .envrc: stays not allowed" || pass "different .envrc: stays not allowed"
+
+  g -C "$MAIN" worktree add -q "$SCR/wt-diffrev" -b diffrev 2>/dev/null
+  echo 'export FIXTEST_VAR=3' >"$SCR/wt-diffrev/.envrc"
+  eq "different .envrc, review: spawned anyway" "spawned" "$(dispatch diffrev "$SCR/wt-diffrev" "echo launched > '$SCR/diffrev.launched'")"
+  wait_file "$SCR/diffrev.launched" 15 && pass "different .envrc, review: invocation typed" || fail "different .envrc, review: invocation typed"
+  (cd "$SCR/wt-diffrev" && direnv exec . true >/dev/null 2>&1) && fail "different .envrc, review: stays not allowed" || pass "different .envrc, review: stays not allowed"
 
   (cd "$MAIN" && direnv deny . >/dev/null 2>&1)
   g -C "$MAIN" worktree add -q "$SCR/wt-mainblocked" -b mainblocked 2>/dev/null
-  has "main .envrc not allowed: blocked" '^blocked: ' "$(dispatch mainblocked "$SCR/wt-mainblocked" "echo launched > '$SCR/mb.launched'")"
+  has "main .envrc not allowed, own-work: blocked" '^blocked: ' "$(PROFILE=own-work dispatch mainblocked "$SCR/wt-mainblocked" "echo launched > '$SCR/mb.launched'")"
   (cd "$MAIN" && direnv allow . >/dev/null 2>&1)
 
   echo 'export FIXTEST_VAR=1' >"$SCR/wt-claude/.envrc"
   (cd "$SCR/wt-claude" && direnv allow . >/dev/null 2>&1)
-  has "unsafe .claude change: blocked" '^blocked: .*review-claude\.blocked\.md$' "$(dispatch claude "$SCR/wt-claude" "echo launched > '$SCR/claude.launched'")"
-  has "unsafe .claude change: blocked.md says why" '\.claude/\.mcp\.json changes' "$(cat "$DATE_DIR/dispatch/review-claude.blocked.md" 2>/dev/null)"
+  has "unsafe .claude change, own-work: blocked" '^blocked: .*review-claude\.blocked\.md$' "$(PROFILE=own-work dispatch claude "$SCR/wt-claude" "echo launched > '$SCR/claude.launched'")"
+  has "unsafe .claude change, own-work: blocked.md says why" '\.claude/\.mcp\.json changes' "$(cat "$DATE_DIR/dispatch/review-claude.blocked.md" 2>/dev/null)"
   sleep 1
-  [ ! -e "$SCR/claude.launched" ] && pass "unsafe .claude change: nothing typed" || fail "unsafe .claude change: nothing typed"
+  [ ! -e "$SCR/claude.launched" ] && pass "unsafe .claude change, own-work: nothing typed" || fail "unsafe .claude change, own-work: nothing typed"
+
+  g -C "$MAIN" worktree add -q --detach "$SCR/wt-claudrev" claude-change 2>/dev/null
+  echo '{}' >"$SCR/wt-claudrev/.mcp.json"
+  eq "unsafe .claude change, review: spawned after neutralize" "spawned" "$(dispatch claudrev "$SCR/wt-claudrev" "echo launched > '$SCR/claudrev.launched'")"
+  wait_file "$SCR/claudrev.launched" 15 && pass "unsafe .claude change, review: invocation typed" || fail "unsafe .claude change, review: invocation typed"
+  eq "neutralize: changed config back to base" '{}' "$(cat "$SCR/wt-claudrev/.claude/settings.json")"
+  [ ! -e "$SCR/wt-claudrev/.mcp.json" ] && pass "neutralize: added .mcp.json removed" || fail "neutralize: added .mcp.json removed"
+  has "neutralize: commit keeps the PR change" 'hooks' "$(g -C "$SCR/wt-claudrev" show HEAD:.claude/settings.json)"
 
   g -C "$MAIN" worktree add -q "$SCR/wt-model" -b model 2>/dev/null
   dispatch model "$SCR/wt-model" "NO_SUBAGENTS=1 printf '%s\\n' claude --x > '$SCR/model.argv'" AUTO-fixtest >/dev/null
