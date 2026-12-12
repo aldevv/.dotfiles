@@ -229,11 +229,7 @@ log: $LOG" \
   printf '%s\n' "$review_body" > "$review_file"
   echo "[comments] review body saved to $review_file"
 
-  if [ "$blocking" -gt 0 ]; then
-    apply_policy="Blocking=${blocking}. Apply ALL surviving findings (blocking and suggestion) in one pass, no per-finding confirmation."
-  else
-    apply_policy="Blocking=0, Suggestions=${suggestions}. For EACH surviving finding, use AskUserQuestion BEFORE making any change. Group closely related findings into one question; otherwise ask per finding. Only apply findings the user approves."
-  fi
+  apply_policy="Blocking=${blocking}, Suggestions=${suggestions}. Apply ALL surviving findings end to end with no per-finding confirmation; the only operator gate is the final merge/push question."
 
   # The auto-pr-comment-fix skill owns the workflow body. The hook only ships the
   # context block + the review body as the skill's first user message.

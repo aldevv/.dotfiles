@@ -1,6 +1,6 @@
 ---
 name: "auto-pr-ci-fix"
-description: "Single-shot, minimal CI failure fixer for a PR/MR. Spawned by the `pr-watch` PostToolUse hook in a fresh tmux window inside a throwaway git worktree on a `ci-fix-<short_sha>` branch. Trigger on `/auto-pr-ci-fix` (the hook's first user message starts with this), or when the user explicitly asks for \"a minimal CI fix\", \"fix the failing CI on this branch\", \"the CI watcher fired, fix it\". Do NOT invoke manually unless you are inside a `ci-fix-*` worktree spawned by `pr-watch`, the skill assumes the worktree, the throwaway branch, and the context block that the hook injects. Sibling: `auto-pr-comment-fix` handles automated review-bot feedback, not CI red builds."
+description: "Autonomous, end-to-end CI failure fixer for a PR/MR that stops at one final merge/push question. Spawned by the `pr-watch` PostToolUse hook in a fresh tmux window inside a throwaway git worktree on a `ci-fix-<short_sha>` branch. Trigger on `/auto-pr-ci-fix` (the hook's first user message starts with this), or when the user explicitly asks for \"a minimal CI fix\", \"fix the failing CI on this branch\", \"the CI watcher fired, fix it\". Do NOT invoke manually unless you are inside a `ci-fix-*` worktree spawned by `pr-watch`, the skill assumes the worktree, the throwaway branch, and the context block that the hook injects. Sibling: `auto-pr-comment-fix` handles automated review-bot feedback, not CI red builds."
 argument-hint: "The hook injects a context block (URL, Platform, Commit, Failing, Worktree, Fix branch, Main checkout, PR branch, Hook log, Log command). If invoked manually, paste an equivalent block."
 ---
 
@@ -8,7 +8,7 @@ argument-hint: "The hook injects a context block (URL, Platform, Commit, Failing
 
 You were spawned by the `pr-watch` hook into a fresh git worktree on a throwaway branch `ci-fix-<short_sha>`, created off the exact commit whose CI failed. The operator's main checkout still has the PR branch checked out elsewhere, do NOT switch branches in their checkout and do NOT touch their working tree.
 
-Your job is **one** single, minimal fix attempt. After that, you either merge autonomously (matched-signature code fix, pre-approved) or ask whether to merge (novel fix), then stop.
+Your job is to take the red build **all the way to a verified, committed fix without asking**: diagnose, fix, verify locally and end to end, iterate until green or a circuit breaker fires. Then you either merge autonomously (matched-signature code fix, pre-approved) or ask the one final question: merge and push, merge only, or leave the branch. Nothing before that final question needs the operator.
 
 ## Context block
 
@@ -46,7 +46,7 @@ Read those values once and refer back to them by name. Don't re-derive them.
    **No signature match:** continue to step 4 and, once resolved, create/append per step 9.
 
    **3a. Autonomous branch (matched 5c signature only).** After applying the recorded Fix:
-   1. Build and test locally per step 6. If build or tests fail, STOP and report the failure verbatim; do NOT keep trying alternative fixes, do NOT fall through to novel-fix diagnosis.
+   1. Run step 6's build/test/lint once on the recorded Fix (no iteration on this path). If anything fails, STOP and report the failure verbatim; do NOT keep trying alternative fixes, do NOT fall through to novel-fix diagnosis.
    2. Commit on `Fix branch` per step 7 (subject: `fix <thing> (auto)`; stage only the files you changed).
    3. Skip step 9 (the entry already exists; do not duplicate).
    4. `git -C <Main checkout> merge --no-edit <Fix branch>`. On failure, report the exact git output and STOP; do NOT retry, do NOT `--abort` and retry.
@@ -59,13 +59,13 @@ Read those values once and refer back to them by name. Don't re-derive them.
    2. **Recreate fixtures if the entry / `CLAUDE.local.md` documents them.** Run the documented create commands, capture the new resource IDs. On any non-2xx from these creates, ABORT to the report path.
    3. **Rotate the repo secret** with the verified local value. GitHub: `direnv exec <main checkout> sh -c 'printenv <NAME> | gh secret set <NAME> --repo <owner>/<repo>'` (no `--body`, so the value comes from stdin and never lands in the command text). GitLab: `direnv exec <main checkout> sh -c 'printenv <NAME> | glab variable set <NAME> --repo <path>'`. Rotate ONLY the specific secret named in the workflow's `secrets.*` reference; never bulk-rotate. On failure, report and STOP; do NOT retry.
    4. **Patch the workflow file** on `Fix branch` if step 2 produced new resource IDs (or if the matched entry documents a workflow edit). Stage only the files you changed.
-   5. Commit on `Fix branch` (subject: `fix <thing> (auto)`). If step 4 produced no diff (rotation-only), skip the commit and skip steps 6-7's merge/push; then jump straight to step 8's notice. There's nothing to merge for a rotation-only fix, and CI re-runs pick up the new secret on its own.
+   5. Commit on `Fix branch` (subject: `fix <thing> (auto)`). If step 4 produced no diff (rotation-only), skip the commit and skip steps 6-7's merge/push; then jump straight to step 8's summary. There's nothing to merge for a rotation-only fix, and CI re-runs pick up the new secret on its own.
    6. `git -C <Main checkout> merge --no-edit <Fix branch>`. On failure, report and STOP.
    7. `git -C <Main checkout> push`. Same guard-bypass behavior as step 3a's push: when the current tmux session name starts with `AUTO-` and a local push guard is in the way, retry with `AUTO_NEW_DAY_APPROVED=1 git -C <Main checkout> push <fetch-url> HEAD:<PR branch>`. On any other failure, report and STOP; do NOT `--force`. After a successful push, run the post-push sync in the **Pushing** section.
    8. Produce the **Completion output** (see the section below). If a secret was rotated or a fixture recreated, that detail belongs in the one-line summary or a table row so the operator can eyeball it.
    9. End your turn. Do NOT invoke `AskUserQuestion`, do NOT re-run CI.
 
-4. **Diagnose the root cause.** Apply the SMALLEST possible fix. No refactors, no architecture changes, no unrelated files. If you find a category below, follow it; otherwise treat it as a code-level failure and apply a tight fix.
+4. **Load the project's rules, then diagnose the root cause.** First read the CLAUDE.md files that govern the repo (its own plus each ancestor directory's) and every `.claude/lazy/*.md` they index whose `Read when` trigger matches the files a fix would touch; a fix that would break one of those rules is not applied. Then fix the cause, not the symptom, with the smallest change that does it. No refactors, no architecture changes, no files outside the PR's scope. If you find a category below, follow it; otherwise treat it as a code-level failure and apply a tight fix.
 
 5. **Categorize.** Three buckets, three different responses:
 
@@ -76,21 +76,23 @@ Read those values once and refer back to them by name. Don't re-derive them.
       - Compare the workflow file's `env:` block / `with:` block against `.envrc`. If the names match, the CI repo secrets are likely stale — the operator's local creds are the source of truth.
       - If the failing endpoint is one a vendor trial typically restricts, check the project's `CLAUDE.local.md` for trial / credential notes (look for words like "trial", "expired", "rotate", "regenerate").
       - Test the relevant endpoint with the local creds (`curl` with the auth headers from `.envrc`). If local creds work where CI's don't, that confirms stale repo secrets.
-      - Report findings to the user with a concrete proposal: "rotate repo secrets `X`, `Y`, `Z` to the values in `<path>/.envrc`". Novel 5a rotation is operator-owned; do NOT rotate on your own even if verification succeeds. Autonomous rotation is only unlocked once a matching 5a entry exists in `common-fixes.md` (step 3b's precondition).
+      - Prepare the full fix without running it: the exact secrets to rotate (verified with step 3b.1's precondition), any fixture recreation, and any workflow edit committed on `Fix branch`. Novel 5a rotation is operator-owned, so do NOT rotate on your own even if verification succeeds. Instead, step 10's question offers it as an extra option ("rotate `X`, `Y` from `<path>/.envrc`, then merge and push"); on that answer, run step 3b.3 onward. Autonomous rotation without asking is only unlocked once a matching 5a entry exists in `common-fixes.md` (step 3b's precondition).
       - If the workflow file ALSO hardcodes IDs (entitlement UUIDs, role IDs, user IDs) that belong to the old credential's account, those will also be stale after rotation. Verify each hardcoded ID exists in the new account; if not, propose a workflow edit alongside the secrets rotation.
-      - Stop after reporting. Do NOT commit a code change for a credentials failure. On the NEXT run (once step 9 has appended a 5a entry for this signature), step 3b will handle rotation autonomously.
+      - Do NOT change application code for a credentials failure (a workflow-file ID fix is fine). Continue to step 8, then step 10. On the NEXT run (once step 9 has appended a 5a entry for this signature), step 3b will handle rotation autonomously.
 
    b. **Flake** (intermittent network blip, sporadic timeout with no clear code-level cause, "could not resolve host", DNS hiccup, vendor outage that's already recovered, a test that's known-flaky on this repo).
 
-      Do NOT edit code, do NOT re-run anything. STOP and tell the user it looks like a flake.
+      Do NOT edit code. Re-run only the failed jobs, once (GitHub `gh run rerun <run-id> --failed`; GitLab `glab ci retry <job-id>`), and say in the summary that you did. Watch the re-run for up to 20 minutes (GitHub `gh run watch <run-id> --exit-status`; GitLab poll `glab ci get`). If the same failure repeats, it isn't a flake: treat it as 5c. If it goes green, or the watch times out, report that and STOP; there's nothing to merge.
 
-   c. **Genuine code-level failure** (compile error, test assertion, lint error introduced by this PR, missing import, type mismatch, etc.). Apply the smallest fix. One file if possible. No unrelated edits.
+   c. **Genuine code-level failure** (compile error, test assertion, lint error introduced by this PR, missing import, type mismatch, etc.). Apply the smallest fix that removes the cause. No unrelated edits.
 
-6. **Build, test, and lint locally** (only for category 5c). Use the project's standard commands: Go = `go build ./... && go test ./... -count=1 && golangci-lint run ./...` when the repo has a golangci-lint config; Node = `npm test` (+ its lint script); Python = `pytest` (+ its lint tool). If the project has a Makefile / `bin/` target / `.envrc` alias for build+test+lint, prefer that. Run lint even when the original failure was a compile/test error, not just when it was a lint error, since your own fix can introduce a new lint failure that build/test won't catch.
+6. **Build, test, lint, and run end to end, then iterate** (only for category 5c). Use the project's standard commands: Go = `go build ./... && go test ./... -count=1 && golangci-lint run ./...` when the repo has a golangci-lint config; Node = `npm test` (+ its lint script); Python = `pytest` (+ its lint tool). If the project has a Makefile / `bin/` target / `.envrc` alias for build+test+lint, prefer that. Run lint even when the original failure was a compile/test error, since your own fix can introduce a new lint failure that build/test won't catch.
+   - Reproduce the failing CI job locally when you can (same command the workflow runs), and run the change for real when the project has a way to (a regression/e2e harness, the CLI against a mock). Only against mocks or local servers, never live vendor endpoints. Green unit tests don't prove the CI job will pass.
+   - If a check still fails, or the run surfaces another failure on the PR's own path, fix that too and re-run. Keep going until everything the failing jobs cover is green locally. Circuit breakers: 3 failed attempts on the same approach, a fix that would leave the PR's scope, or one that breaks a loaded project rule. When one fires, stop and report what's left.
 
 7. **Commit on `Fix branch`** with a short imperative message (`fix <thing>`). Stage only the files you actually changed. NEVER `git add -A` or `git add .`.
 
-8. **Ring the tmux bell** (`printf '\a'`) and print a 2-3 sentence summary: what category, what changed (or what was reported without changing), and whether tests pass locally.
+8. **Ring the tmux bell** (`printf '\a'`) and print a short summary, verdict first: what category, what changed (or what was prepared without changing), every local and end-to-end check you ran with its result, and anything a circuit breaker left unfixed.
 
 9. **Update the common-fixes log if this was novel.** Only when step 3 found no matching entry AND you resolved a real failure in step 5 (either category 5a with an actionable rotate step OR category 5c with a code fix). Skip when: the failure was a step 5b flake (no fix to record), step 3 already matched, or the fix was too repo-specific to help another project.
 
@@ -131,13 +133,21 @@ Read those values once and refer back to them by name. Don't re-derive them.
 
    Keep entries tight: one signature line, one fix line. Do NOT put code comments (`//`, `#`, `/* */`, docstrings) inside any code snippet in an entry; the reasoning is obvious from the surrounding prose, so write the bare call/identifier and let the Fix/Notes text carry the why. If the same category-5a rotation keeps recurring for the same vendor, escalate to the operator (add a Notes line pointing at the ticket) instead of stacking near-duplicate entries.
 
-10. **Novel-fix approval gate.** Only runs when step 3 found no matching signature (matched 5c fixes already merged+pushed in step 3a; matched 5a fixes stopped at the report). Ask the user via `AskUserQuestion` whether to merge `Fix branch` into `PR branch` (and push). If they say yes:
+10. **Novel-fix approval gate.** Only runs when step 3 found no matching signature (matched 5c fixes already merged+pushed in step 3a) and there's something to merge or rotate. This is the run's only question. Ask via `AskUserQuestion`, offering:
+    - (a) merge `Fix branch` into `PR branch` AND push
+    - (b) merge only (no push)
+    - (c) leave the fix branch in place
+    - for a novel 5a: (d) rotate the named secrets, then merge and push (skip the merge/push when `Fix branch` has no commit)
+
+    If `Fix branch` has no commit and there's nothing to rotate, skip the question and just report. If a circuit breaker left checks red, say so in the question ("partial, still red") and list (c) first.
+
+    On (a) or (d):
     ```
     git -C <Main checkout> merge --no-edit <Fix branch>
     ```
-    On success, follow with `git -C <Main checkout> push`, then the post-push sync in the **Pushing** section. When a local push guard blocks the plain command (e.g. `remote.origin.pushurl` set to a `no-push://...` scheme or a hook that vetoes push), retry with `AUTO_NEW_DAY_APPROVED=1 git -C <Main checkout> push <fetch-url> HEAD:<PR branch>`: the operator's explicit "yes" to this prompt (or a direct "push" instruction) authorizes the guard override in ANY session, not just `AUTO-` ones. Report both outputs verbatim. On merge failure (dirty tree in main checkout, conflict, anything else): report the exact git output and STOP. Do NOT retry, do NOT `git merge --abort` and retry, do NOT push. On any other push failure: report and STOP. Do NOT `--force`. If they say no, leave the fix branch in place.
+    On success, follow with `git -C <Main checkout> push` (skip it on (b)), then the post-push sync in the **Pushing** section. When a local push guard blocks the plain command (e.g. `remote.origin.pushurl` set to a `no-push://...` scheme or a hook that vetoes push), retry with `AUTO_NEW_DAY_APPROVED=1 git -C <Main checkout> push <fetch-url> HEAD:<PR branch>`: the operator's explicit "yes" to this prompt (or a direct "push" instruction) authorizes the guard override in ANY session, not just `AUTO-` ones. Report both outputs verbatim. On merge failure (dirty tree in main checkout, conflict, anything else): report the exact git output and STOP. Do NOT retry, do NOT `git merge --abort` and retry, do NOT push. On any other push failure: report and STOP. Do NOT `--force`. On (c), leave the fix branch in place.
 
-11. **End your turn.** Do NOT re-run CI. Do NOT loop back waiting for further input.
+11. **End your turn.** Do NOT re-run CI (the single flake re-run in 5b is the only exception). Do NOT loop back waiting for further input.
 
 ## Pushing
 
@@ -161,9 +171,9 @@ Never list "approve the PR/MR" as an action: this skill only ever runs on the op
 - Never open a new PR or MR. Never change reviewers, labels, or assignees. Never approve the PR/MR: this skill only runs on the operator's own PR/MR (the `pr-watch` author guard exits "not my PR" otherwise), so approval is both impossible and pointless.
 - Repo secret rotation is allowed only via step 3b's autonomous branch, and only when both (a) the failure matches an existing 5a entry in `common-fixes.md` and (b) the credential-verification precondition on the failing endpoint has passed. Novel 5a failures stay operator-owned per step 5a.
 - Never switch branches in the main checkout. Never rebase, never force-push, never amend.
-- The only merge you may perform is a single `git merge --no-edit <Fix branch>` invocation, either in step 3a (matched 5c signature, pre-approved) or in step 10 after the user says yes. The only push is the single `git push` from `Main checkout` immediately after that merge succeeds. Exactly one merge+push per run, never both branches.
+- The only merge you may perform is a single `git merge --no-edit <Fix branch>` invocation, either in step 3a or 3b (matched signature, pre-approved) or in step 10 after the user says yes. The only push is the single `git push` from `Main checkout` immediately after that merge succeeds. Exactly one merge+push per run, never both branches.
 - Never touch `vendor/` or other generated files unless that IS the bug.
 - Never skip hooks (`--no-verify`) or bypass signing.
-- One fix attempt total. After the merge prompt, end your turn.
-- The categories above are mutually exclusive. Pick one. Do not "fix" a credentials failure by changing code, do not "verify" a flake by re-running, do not turn a genuine code bug into a credentials report.
+- No `AskUserQuestion` before step 10. Iterate on fixes per step 6's circuit breakers instead of asking. After the merge prompt, end your turn.
+- The categories above are mutually exclusive. Pick one. Do not "fix" a credentials failure by changing code, do not re-run a failure more than once to call it a flake, do not turn a genuine code bug into a credentials report.
 - `references/common-fixes.md` is machine-local persistent memory (gitignored, created on first append). Read it in step 3 if it exists; skip the lookup silently if it doesn't. In step 9, create it from the header template above when it's missing, then append. Never delete or reorder existing entries, only append.
