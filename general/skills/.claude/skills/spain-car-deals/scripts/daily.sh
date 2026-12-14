@@ -17,7 +17,7 @@ if [ ! -s "$BODY" ]; then
 	printf 'The daily car search wrote no report. Last output:\n\n%s\n' "$(tail -20 "$LOG")" >"$BODY"
 fi
 
-[ -s "$PDF" ] || { [ -s "$HTML" ] && "$HOME/stuff/.claude/skills/spain-car-deals/scripts/report-pdf.sh" "$HTML" >>"$LOG" 2>&1; }
+[ -s "$PDF" ] || { [ -s "$HTML" ] && "$HOME/skills/.claude/skills/spain-car-deals/scripts/report-pdf.sh" "$HTML" >>"$LOG" 2>&1; }
 attachments=()
 [ -s "$PDF" ] && attachments+=("$PDF")
 
@@ -48,7 +48,7 @@ already_sent() {
 	cd "$HOME" && GMAIL_CDP_PORT=$MAIL_PORT timeout 120 direnv exec "$HOME" node "$GMAIL" search "in:sent subject:\"Car deals Madrid $TODAY\"" 1 2>/dev/null | grep -q "Car deals Madrid $TODAY"
 }
 
-NTFY="$HOME/stuff/.claude/skills/ntfy-manage/scripts/ntfy-manage"
+NTFY="$HOME/skills/.claude/skills/ntfy-manage/scripts/ntfy-manage"
 start_mail_browser
 trap close_mail_browser EXIT
 if ! { send_mail || { sleep 60; already_sent || send_mail; }; }; then

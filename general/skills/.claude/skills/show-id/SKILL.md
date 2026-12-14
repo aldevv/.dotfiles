@@ -10,7 +10,7 @@ Print the current session (conversation) id.
 Run the helper and report the id it prints:
 
 ```bash
-~/stuff/.claude/skills/show-id/scripts/show-id.sh
+~/skills/.claude/skills/show-id/scripts/show-id.sh
 ```
 
 That is the whole skill: report the id. If the script errors ("no conversations found"), the current directory has no Claude Code transcript, tell the user to run it from the directory the session started in.
@@ -30,8 +30,8 @@ Detecting the session via the env var (not transcript freshness) is what makes t
 `scripts/show-summary.sh` prints a conversation's id and its summary on two lines (id first, summary second). With no argument it resolves the id exactly like `show-id` (current session, or the fzf picker outside one); with an explicit `<id>` it skips the picker and summarizes that conversation directly:
 
 ```bash
-~/stuff/.claude/skills/show-id/scripts/show-summary.sh            # current / picked
-~/stuff/.claude/skills/show-id/scripts/show-summary.sh <id>       # a specific one
+~/skills/.claude/skills/show-id/scripts/show-summary.sh            # current / picked
+~/skills/.claude/skills/show-id/scripts/show-summary.sh <id>       # a specific one
 ```
 
 ## Companion: show-sessions
@@ -39,7 +39,7 @@ Detecting the session via the env var (not transcript freshness) is what makes t
 `scripts/show-sessions.sh` prints every conversation for the current directory, newest first, one per line as `id<TAB>date  title` — the same rows the fzf picker uses, but plain and greppable. It's the non-interactive way to find a past conversation in a folder (grep the titles, then feed the id to `show-summary.sh <id>` or read the transcript at `$CLAUDE_CONFIG_DIR/projects/<cwd-slug>/<id>.jsonl`):
 
 ```bash
-~/stuff/.claude/skills/show-id/scripts/show-sessions.sh
+~/skills/.claude/skills/show-id/scripts/show-sessions.sh
 ```
 
 All three scripts share `scripts/lib.sh` (dir resolution, summary extraction, the session listing, the fzf picker, the `--preview` renderer).

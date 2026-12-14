@@ -25,7 +25,7 @@ Build everything needed to study for a cert from zero. Five artifacts:
 
 ## Files
 
-Paths below assume the canonical install at `~/stuff/.claude/skills/create-study-plan/`. If the skill lives somewhere else, resolve paths relative to that root.
+Paths below assume the canonical install at `~/skills/.claude/skills/create-study-plan/`. If the skill lives somewhere else, resolve paths relative to that root.
 
 - `SKILL.md` (this file) - the workflow.
 - `scripts/download.sh` - curl wrapper used in step 5.
@@ -48,7 +48,7 @@ Paths below assume the canonical install at `~/stuff/.claude/skills/create-study
 - `curl`, `file`, `python3` with the `requests` library (Udemy scraper).
 - Playwright MCP plugin (for step 4 fallbacks).
 - WebSearch + WebFetch tools (host-provided).
-- The skill calls scripts via `~/stuff/.claude/skills/create-study-plan/scripts/...`; if the skill is installed elsewhere, substitute the install root.
+- The skill calls scripts via `~/skills/.claude/skills/create-study-plan/scripts/...`; if the skill is installed elsewhere, substitute the install root.
 
 ## Inputs
 
@@ -76,7 +76,7 @@ The user can pass any combination of:
 2. **If a course URL is given**, run the curriculum fetcher:
 
    ```bash
-   ~/stuff/.claude/skills/create-study-plan/scripts/fetch-curriculum.sh <url> <out-dir>
+   ~/skills/.claude/skills/create-study-plan/scripts/fetch-curriculum.sh <url> <out-dir>
    ```
 
    The script is a dispatcher that routes to a platform-specific scraper in `scripts/scrapers/` (Udemy is the only one wired up today). Produces `curriculum.md` (and `curriculum.txt` when the scraper writes one).
@@ -108,7 +108,7 @@ The user can pass any combination of:
 5. **Download the guide:**
 
    ```bash
-   ~/stuff/.claude/skills/create-study-plan/scripts/download.sh <official-url> <out-dir>/<filename>
+   ~/skills/.claude/skills/create-study-plan/scripts/download.sh <official-url> <out-dir>/<filename>
    ```
 
    - Filename: preserve the upstream basename when it's meaningful (e.g. `SnowProCoreStudyGuideC03.pdf`). Otherwise use `<cert-slug>-study-guide.<ext>`.
@@ -118,7 +118,7 @@ The user can pass any combination of:
 
 6. **Find a recommended course (when no course URL was supplied).** Skip this step if the user already passed a URL. Otherwise, this is where the skill picks a course to study alongside the official guide.
 
-   Invoke the `investigate` skill via the `Skill` tool (`skill: investigate`, args: the filled-in prompt body) using the template at `~/stuff/.claude/skills/create-study-plan/references/find-course.md`. Fill in the cert name + code, the domain/weighting table extracted in step 5, the downloaded study-guide path, and the official cert page URL. Investigate returns up to 3 candidate courses ranked by alignment with the study guide plus community sentiment, with each signal labeled.
+   Invoke the `investigate` skill via the `Skill` tool (`skill: investigate`, args: the filled-in prompt body) using the template at `~/skills/.claude/skills/create-study-plan/references/find-course.md`. Fill in the cert name + code, the domain/weighting table extracted in step 5, the downloaded study-guide path, and the official cert page URL. Investigate returns up to 3 candidate courses ranked by alignment with the study guide plus community sentiment, with each signal labeled.
 
    Platform-neutral: any platform is fair game (Udemy, Coursera, Pluralsight, YouTube, edX, vendor-native academies, etc.). The investigate skill should rank by quality and alignment, not by "is this Udemy?". If the chosen candidate is on a platform the scraper dispatcher doesn't know about, apply the same "add a scraper inline" flow from step 2 - integration is mechanical given the contract in `references/scrapers/README.md`.
 
@@ -129,14 +129,14 @@ The user can pass any combination of:
 
    If the user picks a URL, loop back to step 2 to scrape it (adding a scraper inline if the platform is new). Either way, record the investigate findings (rationale, community-vs-alignment labels, source links) under a "Recommended course" section in the README dossier in step 7.
 
-7. **Write `README.md` dossier** to the output dir. Read the template at `~/stuff/.claude/skills/create-study-plan/references/templates/readme.md` for the full skeleton and the rules around mandatory tables, weight sorting, and the sources list.
+7. **Write `README.md` dossier** to the output dir. Read the template at `~/skills/.claude/skills/create-study-plan/references/templates/readme.md` for the full skeleton and the rules around mandatory tables, weight sorting, and the sources list.
 
    Step 7 always runs. Never skip it, even when there's a filename collision; pick an alt name instead.
 
    Resolve the target path via the helper (handles the overwrite-protection rule uniformly with step 8). The third arg is an extended-regex pattern matched against the first line (H1) of an existing file:
 
    ```bash
-   target=$(~/stuff/.claude/skills/create-study-plan/scripts/safe-write-path.sh \
+   target=$(~/skills/.claude/skills/create-study-plan/scripts/safe-write-path.sh \
      "<out-dir>/README.md" "<cert-slug>" '^# <Cert Name> \(<exam-code>\)$')
    ```
 
@@ -149,7 +149,7 @@ The user can pass any combination of:
    Resolve the target path the same way as step 7. The walkthrough template starts with `# <Cert Name> study plan`, so use that as the H1 pattern:
 
    ```bash
-   target=$(~/stuff/.claude/skills/create-study-plan/scripts/safe-write-path.sh \
+   target=$(~/skills/.claude/skills/create-study-plan/scripts/safe-write-path.sh \
      "<out-dir>/study-plan.md" "<cert-slug>" '^# <Cert Name> study plan$')
    ```
 
@@ -166,7 +166,7 @@ The user can pass any combination of:
    - `mkdir -p <out-dir>/.planning <out-dir>/lessons/<each-domain-slug>`.
 
    **9b. Plan phase (parallel)** - one `general-purpose` agent per domain.
-   - For each domain, fill the template at `~/stuff/.claude/skills/create-study-plan/references/plan-agent.md` with the domain's variables (cert, domain number, name, weight, slug, out-dir, study-guide filename).
+   - For each domain, fill the template at `~/skills/.claude/skills/create-study-plan/references/plan-agent.md` with the domain's variables (cert, domain number, name, weight, slug, out-dir, study-guide filename).
    - Send all N `Agent()` calls in a single message so they run concurrently. Brief each agent with the filled-in prompt; ask them to write `.planning/<domain-slug>.md`.
    - Wait for all to return.
 

@@ -5,7 +5,7 @@ description: Send push notifications to my phone through my ntfy.sh topic, and t
 
 # ntfy-manage
 
-One script: `scripts/ntfy-manage` (link or call it by full path, `~/stuff/.claude/skills/ntfy-manage/scripts/ntfy-manage`).
+One script: `scripts/ntfy-manage` (link or call it by full path, `~/skills/.claude/skills/ntfy-manage/scripts/ntfy-manage`).
 
 | Command | What it does |
 |---|---|
@@ -27,7 +27,7 @@ One script: `scripts/ntfy-manage` (link or call it by full path, `~/stuff/.claud
 Cron jobs and scripts should call `ntfy-manage send` instead of curling ntfy directly, so `off` silences them too. Notify on state changes, not on every run, or the phone gets the same alert every hour.
 
 ```sh
-printf '%s\n' "$problems" | ~/stuff/.claude/skills/ntfy-manage/scripts/ntfy-manage send -t "backup: 2 problems" -p high -g backup
+printf '%s\n' "$problems" | ~/skills/.claude/skills/ntfy-manage/scripts/ntfy-manage send -t "backup: 2 problems" -p high -g backup
 ```
 
 ## my-notifications (desktop notifications to the phone)
