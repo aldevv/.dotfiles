@@ -215,7 +215,7 @@ cd ~/.dotfiles && export $(grep -v '^#' ~/.machine_metadata | xargs) && \
 Always run, regardless of whether anything was pushed. The fast `sync-dotfiles` skill reads this file to decide when the next monthly full sync is due, so it must be updated on every successful full run.
 
 ```bash
-mkdir -p ~/.cache/sync-dotfiles && date +%s > ~/.cache/sync-dotfiles/last-full-sync && echo "recorded full-sync timestamp: $(date -d @$(cat ~/.cache/sync-dotfiles/last-full-sync))"
+mkdir -p ~/.cache/sync-dotfiles && date +%s > ~/.cache/sync-dotfiles/last-full-sync && echo "recorded full-sync timestamp: $(date)"
 ```
 
 If a hard failure occurred earlier (e.g. pre-commit scan blocked, unresolved conflict), **skip this step** — the next `sync-dotfiles` invocation should still treat the full sync as overdue.

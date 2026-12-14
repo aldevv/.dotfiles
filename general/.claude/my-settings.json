@@ -101,18 +101,6 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$HOME/.claude/hooks/pr-watch.sh",
-            "timeout": 3600,
-            "statusMessage": "Watching PR/MR checks + review comments in background",
-            "async": true
-          }
-        ]
-      },
-      {
         "matcher": "AskUserQuestion",
         "hooks": [
           {
