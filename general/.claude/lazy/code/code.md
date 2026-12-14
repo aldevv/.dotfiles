@@ -6,6 +6,10 @@ Refactoring style, readability, naming, function shape, comment policy, and shel
 
 Pick the minimum change that reaches the goal. A simple change beats a complex one; one complex change beats many complex changes. Resist "while I'm here" cleanups, helper extractions, or rewrites that aren't needed for the goal. If a one-line edit reaches the goal, ship the one-line edit.
 
+## Weigh what a choice will add, not just what it adds today
+
+Judge a join, column or abstraction by its future value too: a field that's empty now may fill itself once the source starts populating it.
+
 ## Empty files: delete, don't placeholder
 
 A file containing only the package/module declaration (or an empty body) is noise. Delete it; create the file when it's actually needed. Empty `_test.go`, `helpers.go`, `__init__.py` placeholders count.
