@@ -17,7 +17,7 @@ if [ ! -s "$BODY" ]; then
 	printf 'The daily car search wrote no report. Last output:\n\n%s\n' "$(tail -20 "$LOG")" >"$BODY"
 fi
 
-[ -s "$PDF" ] || { [ -s "$HTML" ] && "$HOME/skills/.claude/skills/spain-car-deals/scripts/report-pdf.sh" "$HTML" >>"$LOG" 2>&1; }
+[ -s "$PDF" ] || { [ -s "$HTML" ] && "$HOME/.claude/skills/spain-car-deals/scripts/report-pdf.sh" "$HTML" >>"$LOG" 2>&1; }
 attachments=()
 [ -s "$PDF" ] && attachments+=("$PDF")
 
