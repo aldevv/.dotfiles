@@ -64,25 +64,32 @@ def is_close_year(a, b):
     return abs(int(str(a)[:4]) - int(str(b)[:4])) <= 1
 
 
+def as_euros(price):
+    if isinstance(price, str):
+        digits = "".join(ch for ch in price if ch.isdigit())
+        return int(digits) if digits else None
+    return price
+
+
 def status_of(card, cached):
     # compare cash when both sides have it: sites switch the card price between financed and cash
     key = "cash" if cached.get("cash") and card.get("cash") else "price"
-    old_price, new_price = cached.get(key), card.get(key)
+    old_price, new_price = as_euros(cached.get(key)), as_euros(card.get(key))
     if old_price is None or new_price is None or old_price == new_price:
         return "unchanged"
     return "price_drop" if new_price < old_price else "price_up"
 
 
-def report_dates_by_url():
-    dates = {}
+def past_reports():
+    reports = {}
     for path in glob.glob(REPORTS):
         day = os.path.basename(path)[len("report-"):].rsplit(".", 1)[0]
         if day == date.today().isoformat():
             continue
         with open(path, errors="ignore") as f:
             text = f.read()
-        dates[day] = text
-    return dates
+        reports[day] = reports.get(day, "") + text
+    return reports
 
 
 def times_shown(urls, reports):
@@ -111,7 +118,7 @@ def gone(path):
 
 def check(path):
     cache = load()
-    reports = report_dates_by_url()
+    reports = past_reports()
     for card in read_jsonl(path):
         print(json.dumps(tag(card, cache, reports), ensure_ascii=False))
 
@@ -143,6 +150,7 @@ def selftest():
         dropped = tag({"url": "a", "price": 90, "km": 5}, cache)
         assert dropped["status"] == "price_drop" and dropped["old_price"] == 100
         assert tag({"url": "a", "price": 110, "km": 5}, cache)["status"] == "price_up"
+        assert status_of({"price": 90}, {"price": "100 EUR"}) == "price_drop"
         assert tag({"url": "b", "price": 1, "km": 1}, cache)["status"] == "new"
         # same car cross-posted on another site keeps its history instead of looking new
         assert tag({"url": "other-site", "price": 100, "km": 5}, cache)["status"] == "unchanged"

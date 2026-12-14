@@ -2,6 +2,7 @@
 ## Location
 
 - **Default**: `$HOME/.claude/skills/<skill-name>/SKILL.md`. Use this for all skills unless the skill is tightly coupled to a specific project. User-level skills must live under `~/.dotfiles/general/.claude/skills/<skill-name>/` and be stowed into `~/.claude/skills/` via GNU Stow, so they're versioned and available on every machine after a sync.
+- **Personal-only** (not for work sessions): `~/.dotfiles/general/skills/.claude/skills/<skill-name>/`, linked as `~/skills`; loads only when Claude starts in `~/skills`. A skill that a timer or another global skill calls stays global.
 - **Project-specific** (rare): `.claude/skills/<skill-name>/SKILL.md` inside the repo, only when the skill depends on files, tooling, or context that only makes sense within that one project.
 - **Standard layout** (every skill folder follows this shape):
 

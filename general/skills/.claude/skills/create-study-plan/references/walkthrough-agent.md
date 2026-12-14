@@ -10,7 +10,7 @@ Use this template when spawning a `general-purpose` subagent in step 8 to write 
 - `{STUDY_GUIDE_PATH}` - absolute path to the downloaded study guide (PDF or HTML)
 - `{CURRICULUM_PATH}` - absolute path to `curriculum.md`, or the literal string `N/A` if no course is in play
 - `{README_PATH}` - absolute path to the README dossier written in step 7
-- `{TEMPLATE_PATH}` - absolute path to the walkthrough template, normally `~/.claude/skills/create-study-plan/references/templates/walkthrough.md`
+- `{TEMPLATE_PATH}` - absolute path to the walkthrough template, normally `~/skills/.claude/skills/create-study-plan/references/templates/walkthrough.md`
 - `{TARGET_PATH}` - absolute path to write to. The orchestrator already resolved this via `scripts/safe-write-path.sh`; it's either `{OUT_DIR}/study-plan.md` or `{OUT_DIR}/<cert-slug>-study-plan.md`. The agent writes to it as-is and does NOT re-check overwrite protection.
 
 ## Prompt body

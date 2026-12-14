@@ -13,7 +13,7 @@ Turns a plan, checklist, or topic into one self-contained `index.html` deck. No 
 1. **Pick the source.** A file the user named, the conversation's content, or the topic they gave. Read the source fully before writing slides.
 2. **Pick the output dir** (`<dir>` below). Default `./slides`; use the dir the user named instead.
 3. **Create or reuse the file.**
-   - New deck: `mkdir -p <dir> && cp ~/.claude/skills/simple-slides/references/template.html <dir>/index.html`, then replace the `<title>` and delete the 3 sample `<section>` blocks.
+   - New deck: `mkdir -p <dir> && cp ~/skills/.claude/skills/simple-slides/references/template.html <dir>/index.html`, then replace the `<title>` and delete the 3 sample `<section>` blocks.
    - Existing deck: read it first and edit only its `<section>` blocks.
    - Never edit `<style>`, `<nav>`, or `<script>`.
 4. **Write the slides.** Rules:

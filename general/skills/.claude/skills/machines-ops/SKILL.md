@@ -20,7 +20,7 @@ usernames into this public skill or any other public file.
 ## Connect: always through `mssh`
 
 ```bash
-M=~/.claude/skills/machines-ops/scripts/mssh
+M=~/skills/.claude/skills/machines-ops/scripts/mssh
 $M elite hostname                 # run a command
 $M mac --ip                       # current IP (cached in ~/.cache/machines-ops/)
 $M elite --gui 'xdpyinfo | head'  # inside the logged-in desktop session
