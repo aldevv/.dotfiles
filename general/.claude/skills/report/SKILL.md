@@ -390,9 +390,13 @@ You already loaded `$HOME/.cache/hunk/state.json` in Round 1.
 cat "$HOME/.claude/skills/report/scripts/hunk-pre-pr.sh"
 ```
 
+It fires on `git push` (so the review opens before the push, not after), `gh pr create` and `glab mr create`. Once a HEAD has been reviewed, a later push or PR/MR create for the same HEAD passes straight through; a new commit gets a new review.
+
+Each time it fires it also checks npm for a newer `hunkdiff` in the background (at most once a day, stamp in `$XDG_RUNTIME_DIR/report-state/hunk-version-check`, log next to it) and upgrades in place, so hunk stays current without blocking the hook. It only upgrades while no hunk window is open (a newer CLI needs a daemon restart, which would drop open windows and their notes), then restarts the daemon; if hunk is busy it retries on the next trigger.
+
 To make the hook **block** PR/MR creation until the user closes Hunk (instead of the default deny-then-retry-then-Allow), change the final `exit 0` to `exit 2`.
 
-The hook exits early (no Hunk, no deny) when the current tmux session name matches `AUTO-inreview`, `AUTO-inprogress`, or `AUTO-inreview-others` — the three sessions `auto-new-day` dispatches. Those sessions' dispatch skills already run `/report` themselves before returning control, so re-opening Hunk on `gh pr create` is redundant. To disable the bailout, drop the `case` block at the top of the script.
+The hook exits early (no Hunk, no deny) when the current tmux session name matches `AUTO-inreview`, `AUTO-inprogress`, or `AUTO-inreview-others` — the three sessions `auto-new-day` dispatches. Those sessions' dispatch skills already run `/report` themselves before returning control, so re-opening Hunk on a push or `gh pr create` is redundant. To disable the bailout, drop the `case` block at the top of the script.
 
 ## Agent notes visibility
 

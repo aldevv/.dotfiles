@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# PreToolUse hook for Bash `gh pr create` and `glab mr create` invocations.
+# PreToolUse hook for Bash `git push`, `gh pr create` and `glab mr create` invocations.
+# The review opens at the push, before the PR exists; a later PR create for the same
+# HEAD passes through without a second review.
 #
 # Drives review work through the *parent* Claude session (no `claude -p`
 # subagent), so review uses the same context, prompt cache, and conversation.
@@ -47,6 +49,11 @@ while IFS= read -r seg; do
     artifact_label="PR"
     break
   fi
+  if printf '%s' "$seg" | grep -qE "${env_prefix}git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+push([[:space:]]|$)"; then
+    tool_label="git push"
+    artifact_label="push"
+    break
+  fi
 done < <(printf '%s\n' "$tool_command" | sed -E 's/[[:space:]]+(\&\&|\|\|)[[:space:]]+/\n/g; s/[[:space:]]*;[[:space:]]+/\n/g')
 [[ -n "$tool_label" ]] || exit 0
 
@@ -57,7 +64,12 @@ done < <(printf '%s\n' "$tool_command" | sed -E 's/[[:space:]]+(\&\&|\|\|)[[:spa
 # `$HOME` without eval.
 cd_target=$(printf '%s\n' "$tool_command" \
   | grep -oE '(^|[[:space:]]|;|&&|\|\|)cd[[:space:]]+[^[:space:]&;|]+' \
-  | tail -n1 | sed -E 's/^.*cd[[:space:]]+//')
+  | tail -n1 | sed -E 's/^.*cd[[:space:]]+//' || true)
+# `git -C <path> push` names the repo directly; it wins over a `cd`.
+git_c_target=$(printf '%s\n' "$tool_command" \
+  | grep -oE 'git[[:space:]]+-C[[:space:]]+[^[:space:]&;|]+[[:space:]]+push' \
+  | tail -n1 | sed -E 's/^git[[:space:]]+-C[[:space:]]+//; s/[[:space:]]+push$//' || true)
+[[ -n "$git_c_target" ]] && cd_target="$git_c_target"
 cd_target="${cd_target#\"}"; cd_target="${cd_target%\"}"
 cd_target="${cd_target#\'}"; cd_target="${cd_target%\'}"
 case "$cd_target" in
@@ -67,6 +79,29 @@ case "$cd_target" in
   '$HOME/'*) cd_target="$HOME/${cd_target#\$HOME/}" ;;
 esac
 [[ -n "$cd_target" && -d "$cd_target" ]] && cd "$cd_target" 2>/dev/null || true
+
+# Keep hunk current: once a day, check npm in the background and upgrade when a newer
+# hunkdiff exists. Runs in parallel with the review, never blocks the hook.
+(
+  stamp="${XDG_RUNTIME_DIR:-/tmp}/report-state/hunk-version-check"
+  mkdir -p "$(dirname "$stamp")"
+  [[ -f "$stamp" && -n "$(find "$stamp" -mmin -1440 2>/dev/null)" ]] && exit 0
+  touch "$stamp"
+  registry=https://registry.npmjs.org/
+  latest="$(npm view hunkdiff version --registry="$registry" 2>/dev/null || true)"
+  installed="$(hunk --version 2>/dev/null || true)"
+  [[ -n "$latest" && "$latest" != "$installed" ]] || exit 0
+  # The running daemon refuses a newer CLI until restarted, and a restart drops open
+  # hunk windows and their notes. Upgrade only while no hunk is running; otherwise
+  # clear the stamp so the next trigger tries again.
+  if pgrep -f 'hunkdiff[^ ]*/bin/hunk' >/dev/null; then
+    rm -f "$stamp"
+    exit 0
+  fi
+  npm install -g --prefix "$HOME/.local" "hunkdiff@$latest" --registry="$registry" > "$stamp.log" 2>&1 \
+    && hunk daemon restart >> "$stamp.log" 2>&1 \
+    && echo "upgraded hunk $installed -> $latest" >> "$stamp.log"
+) </dev/null >/dev/null 2>&1 & disown
 
 # Skip inside auto-new-day dispatched tmux sessions. The skills those
 # sessions dispatch already run `/report` themselves before returning control, so re-opening
@@ -97,7 +132,14 @@ mkdir -p "$state_root"
 state_key="$(printf '%s' "${session_name}-${window_name}" | tr '/ ' '__')"
 sentinel="$state_root/$state_key.sentinel"
 diff_file="$state_root/$state_key.diff"
+reviewed_file="$state_root/$state_key.reviewed"
 sentinel_ttl=600
+head_sha="$(git -C "$repo_root" rev-parse HEAD 2>/dev/null || true)"
+
+# This HEAD was already reviewed (at the push); let the PR/MR create through.
+if [[ -n "$head_sha" && "$(cat "$reviewed_file" 2>/dev/null || true)" == "$head_sha" ]]; then
+  exit 0
+fi
 
 current_phase=""
 if [[ -f "$sentinel" ]]; then
@@ -112,6 +154,7 @@ fi
 # Phase 2: review applied. Pass through with no confirmation prompt.
 if [[ "$current_phase" == "1" || "$current_phase" == "2" ]]; then
   rm -f "$sentinel" "$diff_file"
+  [[ -n "$head_sha" ]] && printf '%s' "$head_sha" > "$reviewed_file"
   exit 0
 fi
 
@@ -204,7 +247,7 @@ Do not modify files, push commits, or run tests. The hook will clean up the diff
 EOF
 )
 
-reason="Review the diff in hunk before opening the $artifact_label. Follow the brief in additionalContext to compose and apply review comments to the hunk session, then re-attempt \`$tool_label\`; the retry goes through with no confirmation prompt."
+reason="Review the diff in hunk before the $artifact_label. Follow the brief in additionalContext to compose and apply review comments to the hunk session, then re-attempt \`$tool_label\`; the retry goes through with no confirmation prompt."
 
 jq -nc --arg reason "$reason" --arg ctx "$review_brief" '
   {hookSpecificOutput:{
