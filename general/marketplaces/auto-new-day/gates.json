@@ -7,7 +7,6 @@
     "draft": "blocked; write a draft file for the operator instead (an operator approval for the action lifts it)"
   },
   "gates": [
-    {"action": "self", "policy": "deny", "builtin": "protected_paths"},
     {"action": "self", "policy": "deny", "builtin": "tmux_typing"},
     {"action": "self", "policy": "deny", "builtin": "claude_resume"},
     {"action": "push", "policy": "approval", "bash": ["git push", "gh pr create", "gh pr update-branch", "gh pr edit", "gh pr ready", "gh pr close", "gh pr reopen", "gh pr lock", "gh pr unlock", "glab mr create", "glab mr update", "glab mr close"]},

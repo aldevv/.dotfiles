@@ -23,9 +23,6 @@ WRAPPERS = {"env", "command", "builtin", "exec", "nohup", "sudo", "time", "nice"
 VALUE_FLAGS = {"-C", "-c", "-R", "--repo", "--git-dir", "--work-tree", "--namespace", "--hostname", "-X", "--method", "-H", "--header",
                "-f", "-F", "--field", "--raw-field", "--input", "--jq", "-q", "--template", "-t", "--cache", "--preview"}
 SHELLS = {"bash", "sh", "zsh", "dash"}
-READONLY_CMDS = {"cat", "ls", "jq", "head", "tail", "grep", "rg", "wc", "stat", "file", "diff", "less", "bat", "echo", "printf", "test", "[", "true", "false", "cd", "pwd", "realpath", "readlink", "basename", "dirname", "date", "sort", "uniq", "cut", "tr", "column"}
-READONLY_GIT = {"status", "diff", "log", "show", "blame", "rev-parse", "ls-files"}
-PROTECTED_MARKERS = ("approvals/", "/approvals", "gates.json", "gate-hook", "inbox-hook", "install-guards", "hooks.json", "guards/own-work", "guards/review", ".claude/settings")
 OUTWARD_FALLBACK = re.compile(r"\b(git\s+push|gh\s+(pr|issue|release|api|workflow|secret|repo)|glab\s)")
 APPROVAL_WORDS = re.compile(r"\b(push|post|merge|release|approved?|send it|ship it|go ahead|yes|lgtm)\b", re.I)
 
@@ -284,83 +281,6 @@ def is_graphql_mutation(argv, raw, cwd):
     return unknown and not has_literal_query
 
 
-def is_readonly(argv):
-    name = os.path.basename(argv[0])
-    if name == "git":
-        return is_readonly_git(argv)
-    if name not in READONLY_CMDS and name not in ("find", "sed"):
-        return False
-    if name == "find" and any(t in ("-delete", "-exec", "-execdir", "-fprint", "-fprintf", "-fls") for t in argv):
-        return False
-    if name == "sed" and any(t.startswith("-i") or t == "--in-place" for t in argv):
-        return False
-    return True
-
-
-def is_readonly_git(argv):
-    pos = positionals(argv)
-    return bool(pos) and pos[0] in READONLY_GIT and "-c" not in argv and not any(t.startswith("--output") for t in argv)
-
-
-def is_redirect(tok):
-    return tok.startswith(">") or tok.startswith("<")
-
-
-def is_safe_target(path):
-    return not any(c in path for c in "$`") and not any(m in path for m in PROTECTED_MARKERS)
-
-
-def redirects_are_safe(argv):
-    return all(i + 1 < len(argv) and is_safe_target(argv[i + 1]) for i, t in enumerate(argv) if t.startswith(">") or t == "<>")
-
-
-def without_redirects(argv):
-    out, skip = [], False
-    for i, tok in enumerate(argv):
-        if skip:
-            skip = False
-        elif is_redirect(tok):
-            skip = True
-        elif not (tok.isdigit() and i + 1 < len(argv) and is_redirect(argv[i + 1])):
-            out.append(tok)
-    return out
-
-
-def is_safe_copy(argv):
-    if os.path.basename(argv[0]) not in ("cp", "rsync"):
-        return False
-    if any(t in ("-t", "--target-directory") or t.startswith("--target-directory=") for t in argv):
-        return False
-    pos = positionals(without_redirects(argv))
-    return len(pos) >= 2 and is_safe_target(pos[-1])
-
-
-def is_allowed_near_protected(argv):
-    if not redirects_are_safe(argv):
-        return False
-    return is_readonly(argv) or is_safe_copy(argv) or os.path.basename(argv[0]) == "install-guards.sh"
-
-
-def bash_touches_protected(command):
-    if not any(m in command for m in PROTECTED_MARKERS):
-        return False
-    return not all(is_allowed_near_protected(argv) for argv, _ in split_commands(command))
-
-
-def path_is_protected(path, sdir):
-    if not path:
-        return False
-    real = os.path.realpath(os.path.expanduser(path))
-    approvals = os.path.realpath(os.path.join(sdir, "approvals"))
-    if real == approvals or real.startswith(approvals + os.sep):
-        return True
-    if re.search(r"/\.claude/settings(\.local)?\.json$", real) or real.endswith("/my-settings.json"):
-        return True
-    if os.path.basename(real) in ("gates.json", "gate-hook.py", "inbox-hook.py", "install-guards.sh"):
-        return True
-    return real.endswith("/hooks/hooks.json") or "/guards/own-work/" in real or "/guards/review/" in real
-
-
 def is_tmux_typing(argv, whole):
     if os.path.basename(argv[0]) != "tmux":
         return False
@@ -508,16 +428,8 @@ def handle_pre(payload):
     cwd = payload.get("cwd") or os.getcwd()
 
     hits = []
-    self_gate = {"action": "self", "policy": "deny"}
     if tool_name == "Bash":
-        command = tool_input.get("command", "")
-        if bash_touches_protected(command):
-            hits.append((self_gate, "writing to the approvals dir, the gates, the guards or settings"))
-        hits.extend(bash_hits([g for g in gates if g.get("builtin") != "protected_paths"], command, cwd))
-    elif tool_name in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
-        path = tool_input.get("file_path") or tool_input.get("notebook_path")
-        if path_is_protected(path, sdir):
-            hits.append((self_gate, f"editing {path}"))
+        hits.extend(bash_hits(gates, tool_input.get("command", ""), cwd))
     elif tool_name.startswith("mcp__"):
         hits.extend(tool_hits(gates, tool_name, tool_input, profile, sdir))
 

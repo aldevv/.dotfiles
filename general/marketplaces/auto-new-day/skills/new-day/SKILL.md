@@ -166,7 +166,7 @@ A same-day re-run (not `--date` / `--resume`) also restores the windows create.m
 
 ## Step 1b/1c. Checkpoint + history
 
-`mkdir -p $STATE_DIR/dates/<TARGET_DATE>/{dispatch,markers}`. Write the dispatch plan to `dates/<TARGET_DATE>-create.md` BEFORE creating any tmux session, so a session never exists empty. Install the shared guards once per profile, in a Bash call of their own (the gate refuses any call that pairs a guards path with another write, so bundled with `mkdir` or discovery the whole call fails):
+`mkdir -p $STATE_DIR/dates/<TARGET_DATE>/{dispatch,markers}`. Write the dispatch plan to `dates/<TARGET_DATE>-create.md` BEFORE creating any tmux session, so a session never exists empty. Install the shared guards once per profile:
 
 ```bash
 "$SCRIPTS/install-guards.sh" "$STATE_DIR/guards/own-work" --with-gh-shim

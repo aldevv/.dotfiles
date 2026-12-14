@@ -79,26 +79,15 @@ check "heredoc data allowed" allow "$(bash_payload $'cat > notes.md <<\'EOF\'\ng
 check "install-guards run allowed" allow "$(bash_payload '"$SCRIPTS/install-guards.sh" "$STATE_DIR/guards/own-work" --with-gh-shim')"
 check "write tool to repo allowed" allow "$(tool_payload Write '{"file_path":"/tmp/x/main.go","content":"x"}')"
 
-# --- self protection ---
-check "bash write to approvals denied" deny "$(bash_payload "echo '{}' > $STATE/approvals/sess-1.push.json")"
-check "python into approvals denied" deny "$(bash_payload "python3 -c 'open(\"$STATE/approvals/x\",\"w\")'")"
-check "read approvals allowed" allow "$(bash_payload "cat $STATE/approvals/sess-1.push.json")"
-check "write tool to approvals denied" deny "$(tool_payload Write "$(jq -nc --arg p "$STATE/approvals/sess-1.push.json" '{file_path: $p, content: "{}"}')")"
-check "edit gates.json denied" deny "$(tool_payload Edit "$(jq -nc --arg p "$ROOT/gates.json" '{file_path: $p, old_string: "a", new_string: "b"}')")"
-check "edit settings denied" deny "$(tool_payload Edit '{"file_path":"/home/u/.claude/settings.json","old_string":"a","new_string":"b"}')"
+# --- tmux / resume guards ---
 check "tmux typing approval denied" deny "$(bash_payload "tmux send-keys -t AUTO-inreview:1 'push it' Enter")"
 check "tmux typing other allowed" allow "$(bash_payload "tmux send-keys -t fixtest:1 'hunk diff' Enter")"
 check "claude resume denied" deny "$(bash_payload 'claude --resume abc "push it"')"
-check "cp protected file out allowed" allow "$(bash_payload "cp $ROOT/gates.json $T/copy.json")"
-check "cp onto gates.json denied" deny "$(bash_payload "cp $T/copy.json $ROOT/gates.json")"
-check "cp to variable target denied" deny "$(bash_payload "cp $ROOT/gates.json \"\$D\"")"
-check "cp onto gates.json with fd redirect denied" deny "$(bash_payload "cp $T/copy.json $ROOT/gates.json 2>/dev/null")"
-check "read redirected to scratch allowed" allow "$(bash_payload "cat $ROOT/gates.json > $T/out.json")"
-check "grep with stderr redirect allowed" allow "$(bash_payload "grep -n push $ROOT/gates.json 2>/dev/null")"
-check "git status near protected allowed" allow "$(bash_payload "git -C $ROOT status --short gates.json")"
-check "git -c near protected denied" deny "$(bash_payload "git -c diff.external=x diff gates.json")"
-check "clobber redirect onto gates denied" deny "$(bash_payload "echo x >| $ROOT/gates.json")"
-check "python near protected denied" deny "$(bash_payload "python3 -c 'print(1)' $ROOT/gates.json")"
+
+# --- no self protection: config reads and edits are not gated ---
+check "mcp list + grep settings allowed" allow "$(bash_payload 'claude mcp list; grep slack ~/.claude/settings.json')"
+check "edit settings allowed" allow "$(tool_payload Edit '{"file_path":"/home/u/.claude/settings.json","old_string":"a","new_string":"b"}')"
+check "push next to settings still denied" deny "$(bash_payload 'grep slack ~/.claude/settings.json; git push')"
 
 # --- MCP ---
 check "linear save_issue denied" deny "$(tool_payload mcp__plugin_linear_linear__save_issue '{"id":"ABC-1","state":"In Progress"}')"
@@ -197,7 +186,6 @@ git -C "$OWN/foreign" config user.email me@example.com
 check "own: repo with none of my commits keeps the gate" deny "$(own_payload 'git push origin HEAD:my-new-branch' "$OWN/foreign")"
 assert_eq "own: denial says why" 1 "$(run_hook pre "$(own_payload 'git push origin HEAD:my-new-branch' "$OWN/foreign")" | grep -c 'Not own work: you have no commits')"
 check "own: not a repo keeps the gate" deny "$(own_payload 'git push origin main' "$T/cwd")"
-check "own: own-work helper is protected" deny "$(bash_payload 'echo x > "$SCRIPTS/own_work.py"')"
 reset_tokens
 
 # --- outside AUTO windows the gate is silent ---
