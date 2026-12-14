@@ -48,7 +48,7 @@ already_sent() {
 	cd "$HOME" && GMAIL_CDP_PORT=$MAIL_PORT timeout 120 direnv exec "$HOME" node "$GMAIL" search "in:sent subject:\"Car deals Madrid $TODAY\"" 1 2>/dev/null | grep -q "Car deals Madrid $TODAY"
 }
 
-NTFY="$HOME/skills/.claude/skills/ntfy-manage/scripts/ntfy-manage"
+NTFY="$HOME/.claude/skills/ntfy-manage/scripts/ntfy-manage"
 start_mail_browser
 trap close_mail_browser EXIT
 if ! { send_mail || { sleep 60; already_sent || send_mail; }; }; then

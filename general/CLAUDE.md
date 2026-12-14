@@ -46,6 +46,8 @@ If it is missing or dangling:
 ## Paths and shortcuts
 Env vars: `$PROJECTS`, `$CODE`, `$SCRIPTS`, `$AUTOMATION`, `$UTILITIES`, `$BUILDS`, `$SUCKLESS`, `$WORK`. Repos under `~/repos`, dotfiles under `~/.dotfiles` (stow-managed), QMK firmware under `~/qmk_firmware`.
 
+Extra personal-only skills live in `~/skills/.claude/skills/` (`~/.dotfiles/general/skills`) and load only in a session started in `~/skills`, so work sessions never see them. Run `ls ~/skills/.claude/skills` to list them; to use one from elsewhere, read its `SKILL.md` there or restart Claude in `~/skills`.
+
 Configs (alias in parens): nvim `~/.config/nvim/init.lua` (`.v`), zsh `~/.config/zsh/.zshrc` (`.z`), tmux `~/.config/tmux/tmux.conf` (`.t`), aliases `~/.config/.aliases` (`.a`), work aliases `~/.config/.aliases_work` (`.aw`), work startup `~/.config/.startup_work` (`.sw`), ansible `~/.local/share/ansible/local.yml` (`.an`, role-based: core/auth roles, `tasks/` by category).
 
 Shortcuts: files in `~/.config/shortcuts/sf`, dirs in `sd`. Auto-suspend via `xautolock@kanon.service`.
