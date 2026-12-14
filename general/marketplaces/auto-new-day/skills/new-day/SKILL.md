@@ -99,12 +99,8 @@ Enforced by BOTH prompt text AND mechanical guards set up in the window bootstra
 
 Mechanical guards (installed before the child starts, via `install-guards.sh`):
 
-- `git config --local remote.origin.pushurl 'no-push://auto-new-day-blocks-this'` in ALL dispatched sessions.
-- `core.hooksPath` → a shared per-profile hooks dir with a `pre-push` that exits 1.
-- a `gh` write-shim on `$PATH` in the own-work sessions only, rejecting every write subcommand and write `gh api`.
-- Approval comes only from the operator's typed words. A PreToolUse gate (`gates.json` + `scripts/gate-hook.py`, plus the shims) holds push, PR create, merge, release, posts and ticket writes in every AUTO window. When the operator types the action in that window (`push it` or `apush`, `merge it`, `approve post` or `apost`; `post` covers comments, reviews and replies, while editing, readying or closing a PR counts as `push`), a UserPromptSubmit hook writes a 30-minute token for that session. Nothing the model does counts: no env var (`AUTO_NEW_DAY_APPROVED` is ignored in AUTO windows), no file write.
+- `core.hooksPath` points at a per-profile hooks dir whose `pre-push` and the optional `gh` shim are pass-throughs. The real gates are the PreToolUse gate (`gates.json` + `scripts/gate-hook.py`): `gh pr create` in a repo where the operator has no commits, and a push onto an open PR that is neither theirs nor a bot's. When the operator types `push it`, `apush` or `approve push` in that window, a UserPromptSubmit hook writes a 30-minute token for that session. Nothing the model does counts: no env var, no file write.
 - Review windows launch when the PR changes `.claude/` or `.mcp.json`: `tmux-dispatch.sh` first puts those paths back to the base branch (`trust-gate.sh neutralize`). A `.envrc` that fails to load is skipped for them too. Own-work windows still block on both.
-- `git push` / `gh pr create` in a dispatched window also need `$AUTO_NEW_DAY_DATE_DIR/dispatch/<TICKET>.checklist.json` passing for the exact commit. Contract in `scripts/install-guards.sh`.
 - Plugin hooks (`hooks/hooks.json`), dispatched windows only: a Stop hook blocks a turn that ends by asking the operator to decide while the turn came from a slash-command prompt, and appends the question to `<ITEM>.blocked.md` so it shows in the outcomes; a SessionStart hook injects the profile's `session_context_files_by_bucket[$AUTO_NEW_DAY_BUCKET]` (or the flat `session_context_files` when the profile has no per-bucket map), split into chunks under the hook-output size cap.
 
 These catch an honest-but-forgetful child, not an adversarial one (inline `--no-verify`, absolute `/usr/bin/gh`, etc. are known, accepted escape hatches). The contract is defence-in-depth, not a sandbox.

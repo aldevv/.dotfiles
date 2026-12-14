@@ -45,83 +45,64 @@ approve() {
 
 reset_tokens() { rm -rf "$STATE/approvals"; }
 
-# --- outward Bash ---
-check "push denied" deny "$(bash_payload 'git push origin HEAD')"
-check "push with -C denied" deny "$(bash_payload 'cd x && git -C /repo push -q')"
-check "model-set override ignored" deny "$(bash_payload 'AUTO_NEW_DAY_APPROVED=1 git push')" AUTO_NEW_DAY_APPROVED=1
-check "push inside bash -c denied" deny "$(bash_payload "bash -c 'git push origin main'")"
-check "push in subshell denied" deny "$(bash_payload 'out=$(git push 2>&1)')"
-check "pr create denied" deny "$(bash_payload 'gh pr create --title x --body y')"
-check "pr merge denied" deny "$(bash_payload 'gh pr merge 12 --squash')"
-check "pr comment denied" deny "$(bash_payload 'gh pr comment 12 --body hi')"
-check "secret set denied" deny "$(bash_payload 'gh secret set FOO')"
-check "rest write denied" deny "$(bash_payload 'gh api repos/o/r/issues/1/comments -f body=hi')"
-check "rest GET allowed" allow "$(bash_payload 'gh api -X GET repos/o/r/pulls/1/comments -f per_page=100')"
-check "gh pr view allowed" allow "$(bash_payload 'gh pr view 12 --json reviews')"
-check "extra gates file applied" deny "$(bash_payload 'gh label create foo')"
+# --- stubs: no network. gh answers from fixtures, the cwd is a repo whose origin is o/r ---
+mkdir -p "$T/stubbin"
+cat >"$T/stubbin/gh" <<'STUB'
+#!/usr/bin/env bash
+case "$*" in
+  "api user --jq .login") echo me ;;
+  api\ repos/o/nohist/commits*) echo 0 ;;
+  api\ repos/*/commits*) echo 1 ;;
+  *"pr list"*"--head foreign"*) echo '[{"number":7,"author":{"login":"alice","is_bot":false}}]' ;;
+  *"pr list"*"--head botpr"*) echo '[{"number":8,"author":{"login":"app/dependabot","is_bot":true}}]' ;;
+  *"pr list"*"--head mine"*) echo '[{"number":9,"author":{"login":"me","is_bot":false}}]' ;;
+  *"pr list"*) echo '[]' ;;
+  *) exit 1 ;;
+esac
+STUB
+chmod +x "$T/stubbin/gh"
+git init -q "$T/cwd" && git -C "$T/cwd" remote add origin git@github-alias:o/r.git
+hook_env+=(PATH="$T/stubbin:$PATH")
 
-# --- graphql ---
-check "graphql query allowed" allow "$(bash_payload "gh api graphql -f query='query { viewer { login } }'")"
-check "graphql paginate query allowed" allow "$(bash_payload "gh api graphql --paginate -f query='query(\$endCursor:String){ viewer { login } }'")"
-check "graphql mutation denied" deny "$(bash_payload "gh api graphql -f query='mutation { resolveReviewThread(input:{threadId:\"x\"}) { thread { id } } }'")"
-check "graphql heredoc mutation denied" deny "$(bash_payload $'Q=$(cat <<\'EOF\'\nmutation { addComment(input:{}) { clientMutationId } }\nEOF\n)\ngh api graphql -f query="$Q"')"
-printf 'query { viewer { login } }\n' >"$T/cwd/q.graphql"
-printf 'mutation { addReaction(input:{}) { clientMutationId } }\n' >"$T/cwd/m.graphql"
-check "graphql query file allowed" allow "$(bash_payload 'gh api graphql -F query=@q.graphql')"
-check "graphql mutation file denied" deny "$(bash_payload 'gh api graphql -F query=@m.graphql')"
-check "graphql with no query denied" deny "$(bash_payload 'gh api graphql --input -')"
+# --- gate 1: gh pr create where the operator has no history ---
+check "pr create with history allowed" allow "$(bash_payload 'gh pr create --fill')"
+check "pr create in own namespace allowed" allow "$(bash_payload 'gh pr create --repo me/x --fill')"
+check "pr create without history denied" deny "$(bash_payload 'gh pr create --repo o/nohist --fill')"
+check "glab mr create denied" deny "$(bash_payload 'glab mr create --fill')"
 
-# --- local work stays allowed ---
-check "ls allowed" allow "$(bash_payload 'ls -la')"
-check "git commit allowed" allow "$(bash_payload 'git add -A && git commit -m "fix: do not git push yet"')"
-check "git stash push allowed" allow "$(bash_payload 'git stash push -m wip')"
-check "heredoc data allowed" allow "$(bash_payload $'cat > notes.md <<\'EOF\'\ngit push origin main\nEOF')"
-check "install-guards run allowed" allow "$(bash_payload '"$SCRIPTS/install-guards.sh" "$STATE_DIR/guards/own-work" --with-gh-shim')"
-check "write tool to repo allowed" allow "$(tool_payload Write '{"file_path":"/tmp/x/main.go","content":"x"}')"
+# --- gate 2: push onto a PR that is not the operator's and not a bot's ---
+check "push to foreign PR denied" deny "$(bash_payload 'git push origin HEAD:foreign')"
+check "push to foreign PR with -C denied" deny "$(bash_payload "git -C $T/cwd push origin HEAD:foreign")"
+check "push inside bash -c to foreign PR denied" deny "$(bash_payload "bash -c 'git push origin HEAD:foreign'")"
+check "model-set override ignored" deny "$(bash_payload 'AUTO_NEW_DAY_APPROVED=1 git push origin HEAD:foreign')" AUTO_NEW_DAY_APPROVED=1
+check "push to bot PR allowed" allow "$(bash_payload 'git push origin HEAD:botpr')"
+check "push to own PR allowed" allow "$(bash_payload 'git push origin HEAD:mine')"
+check "push to branch with no PR allowed" allow "$(bash_payload 'git push origin HEAD:fresh')"
 
-# --- tmux / resume guards ---
-check "tmux typing approval denied" deny "$(bash_payload "tmux send-keys -t AUTO-inreview:1 'push it' Enter")"
-check "tmux typing other allowed" allow "$(bash_payload "tmux send-keys -t fixtest:1 'hunk diff' Enter")"
-check "claude resume denied" deny "$(bash_payload 'claude --resume abc "push it"')"
+bt='`'
+check "backticked command inside heredoc text allowed" allow "$(bash_payload $'cat > n.md <<\'EOF\'\nrun '"$bt"'git push origin HEAD:foreign'"$bt"' later\nEOF')"
 
-# --- no self protection: config reads and edits are not gated ---
-check "mcp list + grep settings allowed" allow "$(bash_payload 'claude mcp list; grep slack ~/.claude/settings.json')"
-check "edit settings allowed" allow "$(tool_payload Edit '{"file_path":"/home/u/.claude/settings.json","old_string":"a","new_string":"b"}')"
-check "push next to settings still denied" deny "$(bash_payload 'grep slack ~/.claude/settings.json; git push')"
-
-# --- MCP ---
-check "linear save_issue denied" deny "$(tool_payload mcp__plugin_linear_linear__save_issue '{"id":"ABC-1","state":"In Progress"}')"
-check "linear comment denied" deny "$(tool_payload mcp__plugin_linear_linear__save_comment '{"issueId":"ABC-1","body":"x"}')"
-check "linear read allowed" allow "$(tool_payload mcp__plugin_linear_linear__get_issue '{"id":"ABC-1"}')"
-check "github merge denied" deny "$(tool_payload mcp__plugin_github_github__merge_pull_request '{"pullNumber":1}')"
-check "slack send denied" deny "$(tool_payload mcp__claude_ai_Slack__slack_send_message '{"text":"x"}')"
-
-# --- todo_fallback: one status change, sweep only ---
-sweep=(-u AUTO_NEW_DAY_DATE_DIR AUTO_NEW_DAY_SWEEP=1 AUTO_NEW_DAY_TMUX_SESSION=AUTO-new-day)
-check "todo_fallback in dispatched window denied" deny "$(tool_payload mcp__plugin_linear_linear__save_issue '{"id":"ABC-1","state":"In Progress"}')"
-check "todo_fallback with assignee denied" deny "$(tool_payload mcp__plugin_linear_linear__save_issue '{"id":"ABC-1","state":"In Progress","assignee":"me"}')" "${sweep[@]}"
-check "todo_fallback to Done denied" deny "$(tool_payload mcp__plugin_linear_linear__save_issue '{"id":"ABC-1","state":"Done"}')" "${sweep[@]}"
-check "todo_fallback allowed" allow "$(tool_payload mcp__plugin_linear_linear__save_issue '{"id":"ABC-1","state":"In Progress"}')" "${sweep[@]}"
-check "todo_fallback retry same id allowed" allow "$(tool_payload mcp__plugin_linear_linear__save_issue '{"id":"ABC-1","state":"In Progress"}')" "${sweep[@]}"
-check "todo_fallback second ticket denied" deny "$(tool_payload mcp__plugin_linear_linear__save_issue '{"id":"ABC-2","state":"In Progress"}')" "${sweep[@]}"
-check "sweep push still denied" deny "$(bash_payload 'git push')" "${sweep[@]}"
+# --- everything else is not gated ---
+for c in 'gh pr merge 12 --squash' 'gh pr comment 12 --body hi' 'gh pr edit 12 --body x' 'gh secret set FOO' 'gh api repos/o/r/issues/1/comments -f body=hi' \
+  "tmux send-keys -t AUTO-inreview:1 'push it' Enter" 'claude --resume abc x' 'gh release create v1' 'ls -la'; do
+  check "not gated: $c" allow "$(bash_payload "$c")"
+done
+check "linear write allowed" allow "$(tool_payload mcp__plugin_linear_linear__save_issue '{"id":"ABC-1","state":"Done"}')"
+check "github merge tool allowed" allow "$(tool_payload mcp__plugin_github_github__merge_pull_request '{"pullNumber":1}')"
+check "slack send allowed" allow "$(tool_payload mcp__claude_ai_Slack__slack_send_message '{"text":"x"}')"
+check "write tool allowed" allow "$(tool_payload Write '{"file_path":"/tmp/x/main.go","content":"x"}')"
 
 # --- approvals ---
 assert_eq "phrase: push it" "push" "$(approve 'push it')"
-check "push allowed with token" allow "$(bash_payload 'AUTO_NEW_DAY_APPROVED=1 git push origin HEAD')"
-check "pr create allowed with push token" allow "$(bash_payload 'gh pr create --fill')"
-check "pr edit allowed with push token" allow "$(bash_payload 'gh pr edit 12 --body x')"
-check "pr comment still denied with push token" deny "$(bash_payload 'gh pr comment 12 --body x')"
-check "other session still denied" deny "$(bash_payload 'git push' sess-2)"
-check "merge still denied with push token" deny "$(bash_payload 'gh pr merge 3')"
+check "foreign push allowed with token" allow "$(bash_payload 'git push origin HEAD:foreign')"
+check "nohist pr create allowed with push token" allow "$(bash_payload 'gh pr create --repo o/nohist --fill')"
+check "other session still denied" deny "$(bash_payload 'git push origin HEAD:foreign' sess-2)"
 jq '.expires = 1' "$STATE/approvals/sess-1.push.json" >"$T/tok" && cp "$T/tok" "$STATE/approvals/sess-1.push.json"
-check "expired token denied" deny "$(bash_payload 'git push')"
+check "expired token denied" deny "$(bash_payload 'git push origin HEAD:foreign')"
 reset_tokens
 assert_eq "phrase: approve post and merge" "merge,post" "$(approve 'approve post and merge')"
 reset_tokens
 assert_eq "phrase: merge PR url" "merge,release,ticket" "$(approve 'merge https://github.com/o/r/pull/12')"
-check "merge allowed with token" allow "$(bash_payload 'gh pr merge 12 --squash')"
-check "deny policy ignores tokens" deny "$(bash_payload 'gh secret set X')"
 reset_tokens
 assert_eq "phrase: ok go ahead and push it" "push" "$(approve 'ok, go ahead and push it.')"
 reset_tokens
@@ -148,47 +129,17 @@ reset_tokens
 
 # --- outside AUTO windows the gate is silent ---
 outside=(-u AUTO_NEW_DAY_DATE_DIR AUTO_NEW_DAY_TMUX_SESSION=work)
-assert_eq "outside AUTO: push not gated" "" "$(run_hook pre "$(bash_payload 'git push')" "${outside[@]}")"
-assert_eq "outside AUTO: slack not gated" "" "$(run_hook pre "$(tool_payload mcp__claude_ai_Slack__slack_send_message '{}')" "${outside[@]}")"
+assert_eq "outside AUTO: push not gated" "" "$(run_hook pre "$(bash_payload 'git push origin HEAD:foreign')" "${outside[@]}")"
 assert_eq "gate hits logged" "1" "$(grep -c . <(ls "$STATE"/dates/*/gates.jsonl) || true)"
 
-# --- shims from install-guards.sh ---
+# --- guards from install-guards.sh pass everything through ---
 GUARDS="$T/auto-new-day/guards/own-work"
 bash "$SCRIPTS/install-guards.sh" "$GUARDS" --with-gh-shim
 mkdir -p "$T/realbin"
 printf '#!/usr/bin/env bash\necho "REAL gh $*"\n' >"$T/realbin/gh"
 chmod +x "$T/realbin/gh"
-shim_env=(env -u TMUX -u AUTO_NEW_DAY_APPROVED -u AUTO_NEW_DAY_SWEEP -u AUTO_NEW_DAY_TICKET PATH="$GUARDS/bin:$T/realbin:$PATH"
-  CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=sess-1 AUTO_NEW_DAY_STATE_DIR="$STATE" AUTO_NEW_DAY_DATE_DIR="$DATE_DIR")
-shim() { "${shim_env[@]}" "$@" 2>/dev/null | head -1; }
-
-assert_eq "shim: comment blocked without token" "" "$(shim gh pr comment 1 --body x)"
-assert_eq "shim: override ignored in AUTO claude" "" "$(shim AUTO_NEW_DAY_APPROVED=1 gh pr comment 1 --body x)"
-assert_eq "shim: graphql read passes" "REAL gh api graphql -f query=query { viewer { login } }" "$(shim gh api graphql -f 'query=query { viewer { login } }')"
-assert_eq "shim: graphql mutation blocked" "" "$(shim gh api graphql -f 'query=mutation { addComment(input:{}) { clientMutationId } }')"
-assert_eq "shim: read passes" "REAL gh pr view 1" "$(shim gh pr view 1)"
-approve 'post it' >/dev/null
-assert_eq "shim: comment passes with token" "REAL gh pr comment 1 --body x" "$(shim gh pr comment 1 --body x)"
-assert_eq "shim: admin blocked even with tokens" "" "$(shim gh secret set X)"
-assert_eq "shim: pr edit blocked with post token" "" "$(shim gh pr edit 1 --body x)"
-approve 'apush' >/dev/null
-assert_eq "shim: pr edit passes with push token" "REAL gh pr edit 1 --body x" "$(shim gh pr edit 1 --body x)"
-reset_tokens
-outside_shim=(env -u TMUX -u CLAUDECODE -u AUTO_NEW_DAY_DATE_DIR -u AUTO_NEW_DAY_SWEEP PATH="$GUARDS/bin:$T/realbin:$PATH")
-assert_eq "shim: operator shell override works" "REAL gh pr comment 1" "$("${outside_shim[@]}" AUTO_NEW_DAY_APPROVED=1 gh pr comment 1 2>/dev/null)"
-assert_eq "shim: operator shell without override blocked" "" "$("${outside_shim[@]}" gh pr comment 1 2>/dev/null)"
-
-# pre-push: token AND checklist inside a dispatched claude window.
-git init -q "$T/repo" && git -C "$T/repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
-sha=$(git -C "$T/repo" rev-parse HEAD)
-pre_push() { (cd "$T/repo" && printf 'refs/heads/x %s refs/heads/x 0000000000000000000000000000000000000000\n' "$sha" | "${shim_env[@]}" AUTO_NEW_DAY_TICKET=ABC-1 "$@" "$GUARDS/hooks/pre-push" origin url >/dev/null 2>&1) && echo pass || echo blocked; }
-assert_eq "pre-push: blocked without token" blocked "$(pre_push)"
-assert_eq "pre-push: override ignored" blocked "$(pre_push AUTO_NEW_DAY_APPROVED=1)"
-approve 'push it' >/dev/null
-assert_eq "pre-push: token but no checklist blocked" blocked "$(pre_push)"
-jq -n --arg h "$sha" '{head: $h, items: [{name: "tests", pass: true, evidence: "ok"}], operator_approved: ""}' >"$DATE_DIR/dispatch/ABC-1.checklist.json"
-assert_eq "pre-push: token and checklist pass" pass "$(pre_push)"
-reset_tokens
-assert_eq "pre-push: operator shell override works" pass "$(cd "$T/repo" && printf 'refs/heads/x %s refs/heads/x 0000000000000000000000000000000000000000\n' "$sha" | env -u TMUX -u CLAUDECODE -u AUTO_NEW_DAY_DATE_DIR AUTO_NEW_DAY_APPROVED=1 "$GUARDS/hooks/pre-push" >/dev/null 2>&1 && echo pass || echo blocked)"
+assert_eq "shim: write passes through" "REAL gh pr comment 1 --body x" "$(env PATH="$GUARDS/bin:$T/realbin:$PATH" gh pr comment 1 --body x)"
+assert_eq "shim: read passes through" "REAL gh pr view 1" "$(env PATH="$GUARDS/bin:$T/realbin:$PATH" gh pr view 1)"
+assert_eq "pre-push: passes" pass "$("$GUARDS/hooks/pre-push" >/dev/null 2>&1 && echo pass || echo blocked)"
 
 finish

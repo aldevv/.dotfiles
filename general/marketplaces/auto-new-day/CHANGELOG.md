@@ -4,6 +4,21 @@ Newest first. One entry per `.claude-plugin/plugin.json` version; the pre-commit
 
 **Rollback:** find the commit that set a version with `git log --oneline -S'"version": "<X>"' -- <plugin>/.claude-plugin/plugin.json`, then `git revert <sha>` (or `git checkout <sha> -- <plugin>/<file>` for one file), bump the version, add an entry here, and reinstall (`claude plugin marketplace update <m> && claude plugin update <p>@<m>`).
 
+## 0.1.66 (2026-12-14)
+- `rtm-window.sh`: the "How to run and verify" pager under claude in in-review and follow-up windows drops from 40% to 13% of the window height.
+
+## 0.1.66 (2026-12-14)
+- Second guard layer removed: `install-guards.sh` now installs a pass-through `pre-push` hook and `gh` shim (no token, no checklist, no write blocking), and `bootstrap-window.sh` no longer sets the `no-push://` sentinel `remote.origin.pushurl` (it clears a stale one). The PreToolUse gate's two checks are the only outward-action gates. This is what blocked an approved push with "push forbidden in dispatched sessions".
+
+## 0.1.65 (2026-12-14)
+- `window-rules.md`: new "Duplicate-work check" (another PR already covering the ticket is the lead item) and "Find facts yourself first" (search chat, PRs, tickets and docs, including threads the operator already started, before any operator task). The "blockers that wait on someone else" rule now searches first. `impl` points at it.
+
+## 0.1.64 (2026-12-14)
+- Gate parser: heredoc bodies are stripped before `$(..)` and backtick commands are extracted, so a backticked command name inside heredoc text (a markdown note, a script string) no longer counts as a command.
+
+## 0.1.63 (2026-12-14)
+- Cut the PreToolUse gate (`gates.json`, `gate-hook.py pre`) to two checks, both lifted by `approve push`: `gh pr create` in a repo where you have no commits (`glab mr create` always, since GitLab history isn't checked), and `git push` / `gh pr update-branch` onto an open PR that is neither yours nor a bot's. A lookup that fails keeps the gate. Removed: merge, release, post, ticket, chat, admin, `gh pr edit|ready|close`, `gh api` writes, the tmux typing and claude resume guards, and the todo-fallback allowance. Not touched: the per-window git pre-push hook and gh write-shim from `install-guards.sh`.
+
 ## 0.1.62 (2026-12-14)
 - Dropped the orphaned 0.1.60 own-work pieces: `own_work.py` was never written, so its tests and the `window-rules.md` line saying own work skips `approve push` are gone. Every push and PR write still needs `approve push`.
 

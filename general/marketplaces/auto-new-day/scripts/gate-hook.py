@@ -23,7 +23,7 @@ WRAPPERS = {"env", "command", "builtin", "exec", "nohup", "sudo", "time", "nice"
 VALUE_FLAGS = {"-C", "-c", "-R", "--repo", "--git-dir", "--work-tree", "--namespace", "--hostname", "-X", "--method", "-H", "--header",
                "-f", "-F", "--field", "--raw-field", "--input", "--jq", "-q", "--template", "-t", "--cache", "--preview"}
 SHELLS = {"bash", "sh", "zsh", "dash"}
-OUTWARD_FALLBACK = re.compile(r"\b(git\s+push|gh\s+(pr|issue|release|api|workflow|secret|repo)|glab\s)")
+OUTWARD_FALLBACK = re.compile(r"\b(git\s+push|gh\s+pr\s+(create|update-branch)|glab\s+mr\s+create)")
 APPROVAL_WORDS = re.compile(r"\b(push|post|merge|release|approved?|send it|ship it|go ahead|yes|lgtm)\b", re.I)
 
 
@@ -105,9 +105,10 @@ def today(profile):
 
 def split_commands(command):
     """Yields (argv, raw_text) for each simple command, recursing into $(..), backticks and sh -c."""
+    command = strip_heredocs(command)
     for inner in re.findall(r"\$\(([^()]*)\)", command) + re.findall(r"`([^`]*)`", command):
         yield from split_commands(inner)
-    text = strip_heredocs(command).replace("\n", " ; ")
+    text = command.replace("\n", " ; ")
     try:
         lexer = shlex.shlex(text, posix=True, punctuation_chars=";&|()<>")
         lexer.whitespace_split = True
@@ -336,6 +337,136 @@ def todo_fallback_allowed(tool_name, tool_input, profile, sdir):
 ALLOW_BUILTINS = {"todo_fallback": todo_fallback_allowed}
 
 
+# ---------- the two kept gates ----------
+
+def run_out(cmd, cwd=None, timeout=15):
+    try:
+        out = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout.strip() if out.returncode == 0 else None
+
+
+def flag_value(argv, names):
+    for i, tok in enumerate(argv):
+        if tok in names and i + 1 < len(argv):
+            return argv[i + 1]
+        for n in names:
+            if n.startswith("--") and tok.startswith(n + "="):
+                return tok.split("=", 1)[1]
+    return None
+
+
+def git_dir_args(argv):
+    """-C <dir> given before the git subcommand."""
+    value = flag_value(argv[: argv.index("push")] if "push" in argv else argv, ("-C",))
+    return value
+
+
+def github_repo_from_url(url):
+    m = re.search(r"github[\w.-]*[:/]+([^/\s:]+)/([^/\s]+?)(?:\.git)?/?$", url or "")
+    return f"{m.group(1)}/{m.group(2)}" if m else None
+
+
+def my_login():
+    return run_out(["gh", "api", "user", "--jq", ".login"])
+
+
+def create_without_history(argv, cwd):
+    """gh pr create / glab mr create in a repo where the operator has no commits."""
+    base = os.path.basename(argv[0])
+    pos = positionals(argv)
+    if base == "glab" and pos[:2] == ["mr", "create"]:
+        return "glab mr create (commit history can't be checked on GitLab here)"
+    if base != "gh" or pos[:2] != ["pr", "create"]:
+        return None
+    repo = flag_value(argv, ("-R", "--repo")) or github_repo_from_url(run_out(["git", "remote", "get-url", "origin"], cwd=cwd))
+    me = my_login()
+    if not repo or not me:
+        return "gh pr create (could not resolve the repo or your login)"
+    if repo.split("/")[0].lower() == me.lower():
+        return None
+    commits = run_out(["gh", "api", f"repos/{repo}/commits?author={me}&per_page=1", "--jq", "length"])
+    if commits and commits.isdigit() and int(commits) > 0:
+        return None
+    return f"gh pr create in {repo}, where you have no commits"
+
+
+def push_target(argv, cwd):
+    """(remote, branch) a git push would update, or None."""
+    pos = positionals(argv)
+    args = pos[1:]
+    cdir = git_dir_args(argv) or cwd
+    current = run_out(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=cdir)
+    remote = args[0] if args else None
+    refspec = args[1] if len(args) > 1 else None
+    if not remote:
+        remote = run_out(["git", "config", f"branch.{current}.remote"], cwd=cdir) or "origin"
+    branch = None
+    if refspec:
+        dst = refspec.split(":", 1)[-1].lstrip("+")
+        branch = current if dst in ("HEAD", "") else dst.replace("refs/heads/", "")
+    else:
+        branch = current
+    if not branch or branch == "HEAD":
+        return None
+    return remote, branch, cdir
+
+
+def pr_blocks(repo, prs, me):
+    """The first open PR that is neither the operator's nor a bot's, as a reason string."""
+    for pr in prs:
+        author = pr.get("author") or {}
+        login = author.get("login") or ""
+        if login.lower() == me.lower():
+            continue
+        if author.get("is_bot") or login.endswith("[bot]") or login.startswith("app/"):
+            continue
+        return f"{repo}#{pr.get('number')} is by {login}, not you or a bot"
+    return None
+
+
+def push_to_foreign_pr(argv, cwd):
+    """git push / gh pr update-branch onto a PR that is neither the operator's nor a bot's."""
+    base = os.path.basename(argv[0])
+    pos = positionals(argv)
+    me = None
+    if base == "git" and pos[:1] == ["push"]:
+        target = push_target(argv, cwd)
+        if not target:
+            return None
+        remote, branch, cdir = target
+        repo = github_repo_from_url(run_out(["git", "remote", "get-url", remote], cwd=cdir) or remote)
+        if not repo:
+            return None
+        me = my_login()
+        raw = run_out(["gh", "pr", "list", "--repo", repo, "--head", branch, "--state", "open", "--json", "number,author", "--limit", "10"])
+        if me is None or raw is None:
+            return f"git push to {repo}:{branch} (could not look up the PR or your login)"
+        try:
+            prs = json.loads(raw or "[]")
+        except ValueError:
+            return f"git push to {repo}:{branch} (could not read the PR list)"
+        reason = pr_blocks(repo, prs, me)
+        return f"git push: {reason}" if reason else None
+    if base == "gh" and pos[:2] == ["pr", "update-branch"]:
+        cmd = ["gh", "pr", "view"] + pos[2:3] + ["--json", "number,author"]
+        repo = flag_value(argv, ("-R", "--repo"))
+        if repo:
+            cmd += ["--repo", repo]
+        raw = run_out(cmd, cwd=cwd)
+        me = my_login()
+        if me is None or raw is None:
+            return "gh pr update-branch (could not look up the PR or your login)"
+        try:
+            pr = json.loads(raw)
+        except ValueError:
+            return "gh pr update-branch (could not read the PR)"
+        reason = pr_blocks(repo or "this repo", [pr], me)
+        return f"gh pr update-branch: {reason}" if reason else None
+    return None
+
+
 # ---------- tokens ----------
 
 def token_path(sdir, session_id, action):
@@ -370,14 +501,10 @@ def match_bash_gate(gate, argv, raw, cwd, whole):
         if matches_pattern(argv, pattern):
             return pattern
     builtin = gate.get("builtin")
-    if builtin == "gh_api_write" and is_gh_api_write(argv, raw, cwd):
-        return "gh api write"
-    if builtin == "graphql_mutation" and is_graphql_mutation(argv, whole, cwd):
-        return "gh api graphql mutation"
-    if builtin == "tmux_typing" and is_tmux_typing(argv, whole):
-        return "typing approval words into a tmux pane"
-    if builtin == "claude_resume" and is_claude_resume(argv):
-        return "resuming a claude session from a tool call"
+    if builtin == "create_without_history":
+        return create_without_history(argv, cwd)
+    if builtin == "push_to_foreign_pr":
+        return push_to_foreign_pr(argv, cwd)
     return None
 
 

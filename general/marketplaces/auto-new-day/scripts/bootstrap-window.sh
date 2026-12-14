@@ -21,8 +21,8 @@
 # In both profiles:
 #   - $AUTO_NEW_DAY_DATE_DIR and $AUTO_NEW_DAY_SNAPSHOT_CMD are exported so the
 #     generic /fix-bug / /pr-code-review snapshot-hook contract fires.
-#   - $GUARDS_DIR/hooks is wired as core.hooksPath (pre-push block) and
-#     remote.origin.pushurl is overridden to a sentinel non-URL, IF --repo-dir
+#   - $GUARDS_DIR/hooks is wired as core.hooksPath (pass-through pre-push) and
+#     a stale sentinel remote.origin.pushurl is cleared, IF --repo-dir
 #     is supplied and points at an existing git repo.
 #   - .envrc is sourced if present. A direnv-blocked worktree .envrc is
 #     allowed only when it is byte-identical to the main checkout's allowed one.
@@ -255,7 +255,7 @@ if [ -n "$REPO_DIR" ]; then
         write_blocked ".envrc failed to source (rc=$envrc_rc)" "$envrc_err"
       fi
     fi
-    git config --local remote.origin.pushurl 'no-push://auto-new-day-blocks-this' >/dev/null 2>&1 || true
+    git config --local --unset remote.origin.pushurl >/dev/null 2>&1 || true
     git config --local core.hooksPath "$GUARDS_DIR/hooks" >/dev/null 2>&1 || true
 
     if [ -n "$PR_NUM" ] && [ -n "$PR_BRANCH" ]; then

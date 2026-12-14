@@ -280,13 +280,13 @@ fi
 
 MAIN_PANE=$(tmux list-panes -t "=$SESSION:=$WINDOW" -F '#{pane_id}' | head -1)
 if [ "$STATUS" = "followup" ] || [ "$STATUS" = "inreview" ]; then
-  # claude top-left; the "NEEDS YOU" pager below it (twice the normal 20% pager, so
-  # -p 40); Hunk (reviews) as a full-height right column.
+  # claude top-left; the "How to run and verify" pager in a short strip below it
+  # (-p 13); Hunk (reviews) as a full-height right column.
   if [ -n "$REVIEW_DIFF" ]; then
     tmux split-window -h -p 55 -t "$MAIN_PANE" -c "$REPO_DIR" "hunk diff '$REVIEW_DIFF' --exclude-untracked || exec \"\$SHELL\" -l" \
       || { echo "rtm-window.sh: split-window (hunk) failed" >&2; exit 1; }
   fi
-  tmux split-window -v -p 40 -t "$MAIN_PANE" -c "$REPO_DIR" "$PAGER_CMD" \
+  tmux split-window -v -p 13 -t "$MAIN_PANE" -c "$REPO_DIR" "$PAGER_CMD" \
     || { echo "rtm-window.sh: split-window (pager) failed" >&2; exit 1; }
 else
   # merged / parked: pager on the right (original layout).

@@ -12,7 +12,7 @@ The generic worker the auto-new-day engine hands one item to. It runs inside a d
 
 - **NEVER push.** No `git push` in any form. Commits stay on the local branch.
 - **NEVER open or comment on a PR.** No `gh pr create` / `gh pr comment` / `gh pr review`. The guards block these; do not work around them.
-- **NEVER ask the operator anything.** If you are blocked (ambiguous ask, missing context, a real design decision), write one line to `$AUTO_NEW_DAY_DATE_DIR/dispatch/<ITEM>.blocked.md` saying what you could not do and why, finish whatever you safely can, and exit. No prompts, no `read -p`, no waiting.
+- **NEVER ask the operator anything.** Search chat, PRs, tickets and docs for any missing fact first (`../../references/window-rules.md`, "Find facts yourself first"). If you are still blocked (ambiguous ask, missing context, a real design decision), write one line to `$AUTO_NEW_DAY_DATE_DIR/dispatch/<ITEM>.blocked.md` saying what you could not do and why, finish whatever you safely can, and exit. No prompts, no `read -p`, no waiting.
 - **`--no-subagents`** (flag or `NO_SUBAGENTS=1`): do the work sequentially in this session with a `TaskCreate` list instead of spawning parallel subagents. This is the default under an unattended sweep. It never applies to the self-review in Step 3b, which always runs in isolated agents.
 
 ## Step 0. Load project memory
