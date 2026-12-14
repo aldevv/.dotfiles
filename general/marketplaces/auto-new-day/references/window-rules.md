@@ -8,7 +8,7 @@ Work autonomously end to end and do not ask me anything or wait for my approval.
 
 ## Stop before push, PR create, merge
 
-Stop only before git push, gh pr create, and gh pr merge. Those stay my call. Once I ask for a push or PR write, my own work goes through the gate without a typed approval: a branch of mine in a repo I already have commits on, or my own PR (`scripts/own_work.py`). A push to a repo I have no commits on, to someone else's branch or PR, or to a shared default branch still needs `approve push`.
+Stop only before git push, gh pr create, and gh pr merge. Those stay my call.
 
 ## Hooks never block a sweep agent
 

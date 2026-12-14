@@ -4,10 +4,14 @@ Newest first. One entry per `.claude-plugin/plugin.json` version; the pre-commit
 
 **Rollback:** find the commit that set a version with `git log --oneline -S'"version": "<X>"' -- <plugin>/.claude-plugin/plugin.json`, then `git revert <sha>` (or `git checkout <sha> -- <plugin>/<file>` for one file), bump the version, add an entry here, and reinstall (`claude plugin marketplace update <m> && claude plugin update <p>@<m>`).
 
+## 0.1.62 (2026-12-14)
+- Dropped the orphaned 0.1.60 own-work pieces: `own_work.py` was never written, so its tests and the `window-rules.md` line saying own work skips `approve push` are gone. Every push and PR write still needs `approve push`.
+
 ## 0.1.61 (2026-12-14)
 - Removed the gate's self-protection (`self` / `protected_paths`): Bash commands that name `.claude/settings`, `gates.json`, the approvals dir or the guards, and Write/Edit on those files, are no longer denied. It blocked reads like `claude mcp list; grep slack ~/.claude/settings.json`. Push, post, merge, release, ticket, approval tokens and the tmux typing / claude resume guards are unchanged.
 
 ## 0.1.60 (2026-12-11)
+- Never shipped: `own_work.py`, its gate wiring and the timeout change were not committed; see 0.1.62.
 - Push gate, git pre-push guard and gh shim: a push or PR write on the operator's own work needs no `approve push` token or checklist. Own work (`scripts/own_work.py`): the repo's remote already has a commit of theirs (or has no branches yet), and every target branch is new, carries their open PR, or holds only their commits (a default branch only when its last 50 commits are all theirs); for `gh pr edit|ready|close|...` the PR is theirs. Someone else's branch or PR, a repo with none of their commits, tags, `--all`, deletions, `GIT_DIR`, and any failed lookup keep the gate. The denial now says why it isn't own work.
 - `gate-hook.py pre` timeout 5s to 30s (the own-work lookups hit the network; the check gives up after 20s and keeps the gate).
 - `own_work.py` is protected like the other gate files.
