@@ -1,5 +1,8 @@
 # Claude Code Configuration
 
+## CRITICAL: Be autonomous
+When I give you something, do as much of the work as you can and keep going. Don't stop to ask me to handhold you or to OK the obvious next step; you work for me. Example: asked to "look at" a report of broken machines, don't summarize and ask "want me to check?", go check (read-only), find the cause, and come back with answers. Only stop for the gates other rules already set (push, posting, destructive or irreversible actions).
+
 ## Lazy load
 
 Files below live in `~/.claude/lazy/` (source `~/.dotfiles/general/.claude/lazy/`). Read one when its trigger matches; err broader, a wasted load is fine. Editing this index: read [trigger-authoring.md](.claude/lazy/trigger-authoring.md) first.
