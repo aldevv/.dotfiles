@@ -188,5 +188,14 @@
     ]
   },
   "idleCompaction": false,
-  "skipDangerousModePermissionPrompt": true
+  "skipDangerousModePermissionPrompt": true,
+  "enabledPlugins": {
+    "vercel@claude-plugins-official": false,
+    "figma@claude-plugins-official": false,
+    "notion@claude-plugins-official": false,
+    "hls@claude-hls": false
+  },
+  "skillOverrides": {
+    "context7-mcp": "user-invocable-only"
+  }
 }

@@ -7,8 +7,8 @@ argument-hint: '[machines to include, default: titan elite mac]'
 # sync-dotfilesx
 
 Runs `sync-dotfiles` on every machine, sequentially, then converges them. All remote work goes
-through `mssh` from the `machines-ops` skill (`~/.claude/skills/machines-ops/scripts/mssh`),
-never hand-built ssh lines. `S=~/.claude/skills/sync-dotfilesx/scripts`.
+through `mssh` from the `machines-ops` skill (`~/stuff/.claude/skills/machines-ops/scripts/mssh`),
+never hand-built ssh lines. `S=~/stuff/.claude/skills/sync-dotfilesx/scripts`.
 
 ## Step 1: Preflight every machine (read-only)
 

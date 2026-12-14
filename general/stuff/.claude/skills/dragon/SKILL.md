@@ -16,7 +16,7 @@ Hand files to the user as one drag-and-drop window.
 2. Run the helper, passing every file in one call:
 
    ```bash
-   ~/.claude/skills/dragon/scripts/drag.sh <file>...
+   ~/stuff/.claude/skills/dragon/scripts/drag.sh <file>...
    ```
 
    It closes dragon windows left from earlier calls, then opens one window with `--all` (one drag carries every file), `--on-top`, and `--and-exit` (closes after the drop). It returns right away.

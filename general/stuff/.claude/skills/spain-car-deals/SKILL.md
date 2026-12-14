@@ -60,19 +60,19 @@ Site access notes (learned on the first run, 2026-11):
 After collecting listing cards (url, price as shown on the card, km, year) and before opening any detail page:
 
 ```bash
-python3 -I ~/.claude/skills/spain-car-deals/scripts/cache.py check cards.jsonl > tagged.jsonl
+python3 -I ~/stuff/.claude/skills/spain-car-deals/scripts/cache.py check cards.jsonl > tagged.jsonl
 ```
 
 - `unchanged`: reuse the cached fields (cash price, warranty, verdict); do NOT open the detail page. A matching km + year on a different URL counts as the same car cross-posted on another site.
 - `price_drop` / `price_up`: re-open the detail page and show the old and new price; a drop on a good car is news.
 - `new`: open and evaluate normally.
 
-Then list cars from earlier reports that are no longer listed: `python3 -I ~/.claude/skills/spain-car-deals/scripts/cache.py gone cards.jsonl`.
+Then list cars from earlier reports that are no longer listed: `python3 -I ~/stuff/.claude/skills/spain-car-deals/scripts/cache.py gone cards.jsonl`.
 
 After scoring, save every evaluated listing (one JSON object per line with at least `url`, `price` as on the card, `km`, plus `cash`, `model`, `year`, `seller`, `warranty`, `verdict`; add `"reported": true` on every row that goes into the report, so a later run can flag it as gone):
 
 ```bash
-python3 -I ~/.claude/skills/spain-car-deals/scripts/cache.py save evaluated.jsonl
+python3 -I ~/stuff/.claude/skills/spain-car-deals/scripts/cache.py save evaluated.jsonl
 ```
 
 Keep the jsonl files in a temp dir, not in the skill folder.
@@ -101,7 +101,7 @@ Start each row with the status emoji from `cache.py` (the user asked for emojis 
 
 The full report is a PDF with a photo per car (`$(date +%F)` for the date):
 - Write `~/.cache/spain-car-deals/report-<date>.html`: verdict line, both tables as simple HTML tables, clickable links, the photo as `<img src="<photo URL>" width="160">` in the Photo cell (leave it empty when no photo was found). Use print-friendly CSS (A4 landscape `@page`, small font, no page break inside a row).
-- Render it: `~/.claude/skills/spain-car-deals/scripts/report-pdf.sh ~/.cache/spain-car-deals/report-<date>.html` writes `report-<date>.pdf` next to it. Outside daily mode, open the PDF with `xdg-open`.
+- Render it: `~/stuff/.claude/skills/spain-car-deals/scripts/report-pdf.sh ~/.cache/spain-car-deals/report-<date>.html` writes `report-<date>.pdf` next to it. Outside daily mode, open the PDF with `xdg-open`.
 
 In daily mode, also write `~/.cache/spain-car-deals/report-<date>.txt` for the mail body: the verdict line plus the top 5 fresh deals as one short line each with the link. Plain text, under about 2,000 characters (the mailer types it into Gmail). If nothing is new or changed and no cached deal is still listed, the txt says so in one line. The mailer attaches the PDF.
 
