@@ -17,6 +17,7 @@ export TRUST_GATE_CLAUDE_JSON="$SCR/claude.json"
 export AUTO_NEW_DAY_STATE_DIR="$SCR/state"
 export AUTO_NEW_DAY_PROFILE="$SCR/profile.json"
 export WATCHDOG_CHECKS=600
+export AUTO_NEW_DAY_MAX_WORKERS=0 SLOT_POLL_SECS=1
 echo '{"projects":{}}' >"$TRUST_GATE_CLAUDE_JSON"
 echo '{"bucket_models":{"fixtest":"sonnet"}}' >"$AUTO_NEW_DAY_PROFILE"
 tmux -f /dev/null new-session -d -s fixtest-keep
@@ -165,6 +166,20 @@ if command -v direnv >/dev/null 2>&1; then
   eq "safe untrusted repo: spawned" "spawned" "$(dispatch dialog "$SCR/wt-dialog" "bash '$FIX/fake-trust-dialog.sh' '$SCR/dialog.out'")"
   wait_file "$SCR/dialog.out" 20
   eq "safe untrusted repo: trust dialog answered in the pane" "accepted" "$(cat "$SCR/dialog.out" 2>/dev/null)"
+
+  # Worker cap 1: the second worker waits in its window until the first writes done.json.
+  mkdir -p "$SCR/capbin"
+  ln -sf "$(command -v sleep)" "$SCR/capbin/claude"
+  g -C "$MAIN" worktree add -q "$SCR/wt-cap1" -b cap1 2>/dev/null
+  g -C "$MAIN" worktree add -q "$SCR/wt-cap2" -b cap2 2>/dev/null
+  eq "cap 1, first worker: spawned" "spawned" "$(AUTO_NEW_DAY_MAX_WORKERS=1 dispatch cap1 "$SCR/wt-cap1" "echo go > '$SCR/cap1.launched'; '$SCR/capbin/claude' 300" fixtest-cap)"
+  wait_file "$SCR/cap1.launched" 15 && pass "cap 1, first worker: launched" || fail "cap 1, first worker: launched"
+  eq "cap 1, second worker: queued" "queued" "$(AUTO_NEW_DAY_MAX_WORKERS=1 dispatch cap2 "$SCR/wt-cap2" "echo go > '$SCR/cap2.launched'" fixtest-cap)"
+  eq "cap 1, queued window exists: skipped" "skipped" "$(AUTO_NEW_DAY_MAX_WORKERS=1 dispatch cap2 "$SCR/wt-cap2" "echo go > '$SCR/cap2.launched'" fixtest-cap)"
+  sleep 3
+  [ ! -e "$SCR/cap2.launched" ] && pass "cap 1, second worker: not launched while first is busy" || fail "cap 1, second worker: not launched while first is busy"
+  echo '{}' >"$DATE_DIR/dispatch/review-cap1.done.json"
+  wait_file "$SCR/cap2.launched" 30 && pass "cap 1, second worker: launched after first is done" || fail "cap 1, second worker: launched after first is done"
 else
   echo "skip bootstrap/dispatch cases: direnv not installed"
 fi

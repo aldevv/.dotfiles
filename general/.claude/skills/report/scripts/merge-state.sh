@@ -26,7 +26,7 @@ done
 
 BOTS='\[bot\]$|^github-actions$|^dependabot|^renovate|^coderabbitai|^copilot'
 
-view=$(cd "$repo_dir" && gh pr view "$pr" --json url,number,state,isDraft,mergeable,headRefName,reviewRequests,statusCheckRollup)
+view=$(cd "$repo_dir" && gh pr view "$pr" --json url,number,state,isDraft,mergeable,mergeStateStatus,reviewDecision,baseRefName,headRefName,reviewRequests,statusCheckRollup)
 url=$(jq -r .url <<<"$view")
 num=$(jq -r .number <<<"$view")
 # owner/repo from https://github.com/<owner>/<repo>/pull/<n>
@@ -49,10 +49,34 @@ approved=$(grep '=APPROVED$' <<<"$decisive" | cut -d= -f1 | paste -sd, - | sed '
 changes=$(grep '=CHANGES_REQUESTED$' <<<"$decisive" | cut -d= -f1 | paste -sd, - | sed 's/,/, /g' || true)
 waiting=$(jq -r '[.reviewRequests[] | .login // .slug // .name] | join(", ")' <<<"$view")
 
-open_threads=$(gh api graphql -F o="${slug%/*}" -F r="${slug#*/}" -F n="$num" -f query='
+# Does the base branch require resolved threads before merging? Open threads only gate the merge then.
+# Unknown (no access to the rules): treated as not required, and the line says so.
+base=$(jq -r .baseRefName <<<"$view")
+threads_required=no
+if rules=$(gh api "repos/$slug/rules/branches/$base" 2>/dev/null); then
+	[ "$(jq -r '[.[] | select(.type == "pull_request") | .parameters.required_review_thread_resolution] | any' <<<"$rules")" = true ] && threads_required=yes
+else
+	threads_required=unknown
+fi
+if [ "$threads_required" != yes ] && prot=$(gh api "repos/$slug/branches/$base/protection" 2>/dev/null); then
+	[ "$(jq -r '.required_conversation_resolution.enabled // false' <<<"$prot")" = true ] && threads_required=yes
+fi
+
+# Open threads, bucketed by the severity word in the root comment ("Medium:", "**Low:**", "blocker").
+# A "(<x> confidence)" note is not a severity. No word found: unrated.
+sev=$(gh api graphql -F o="${slug%/*}" -F r="${slug#*/}" -F n="$num" -f query='
 	query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){
-	reviewThreads(first:100){nodes{isResolved isOutdated}}}}}' |
-	jq '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false and .isOutdated == false)] | length')
+	reviewThreads(first:100){nodes{isResolved isOutdated comments(first:1){nodes{body}}}}}}}' |
+	jq -r '[.data.repository.pullRequest.reviewThreads.nodes[]
+		| select(.isResolved == false and .isOutdated == false)
+		| (.comments.nodes[0].body // "" | .[0:160] | ascii_downcase | gsub("\\([a-z ]*confidence\\)"; "")) as $b
+		| if ($b | test("blocker|critical|must.fix")) then "blocker"
+		  elif ($b | test("\\bhigh\\b|\\bmajor\\b")) then "high"
+		  elif ($b | test("\\bmedium\\b|\\bmoderate\\b")) then "medium"
+		  elif ($b | test("\\blow\\b|\\bminor\\b|\\bnit\\b|suggestion")) then "low"
+		  else "unrated" end]
+		| "\(length) \(map(select(. == "blocker")) | length) \(map(select(. == "high")) | length) \(map(select(. == "medium")) | length) \(map(select(. == "low")) | length) \(map(select(. == "unrated")) | length)"')
+read -r open_threads n_block n_high n_med n_low n_unrated <<<"$sev"
 
 red=$(jq -r '[.statusCheckRollup[]
 	| select((.conclusion // .state) as $c | ["FAILURE","ERROR","TIMED_OUT","ACTION_REQUIRED","CANCELLED"] | index($c))
@@ -65,28 +89,52 @@ if git -C "$repo_dir" rev-parse --verify -q "origin/$branch" >/dev/null &&
 	unpushed=$(git -C "$repo_dir" rev-list --count "origin/$branch..HEAD")
 fi
 
-# Blocking reasons in the order the operator acts on them; Your move item 1 handles the first one.
+# Blocking reasons (open threads are followed by their severity counts) in the order the operator acts on them; Your move item 1 handles the first one.
 reasons=()
-[ "$unpushed" -gt 0 ] && reasons+=("$unpushed unpushed commits")
+if [ "$unpushed" -eq 1 ]; then reasons+=("1 unpushed commit"); elif [ "$unpushed" -gt 1 ]; then reasons+=("$unpushed unpushed commits"); fi
 [ "$(jq -r .mergeable <<<"$view")" = CONFLICTING ] && reasons+=("merge conflict")
 [ -n "$red" ] && reasons+=("CI red ($red)")
 [ -n "$changes" ] && reasons+=("changes requested")
-[ "$open_threads" -gt 0 ] && reasons+=("$open_threads open threads")
+# Severity breakdown of the open threads, as plain text.
+th=""
+if [ "$open_threads" -gt 0 ]; then
+	[ "$open_threads" -eq 1 ] && th="1 open thread" || th="$open_threads open threads"
+	th="$th, $n_block blockers, $n_high high, $n_med medium, $n_low low"
+	[ "$n_unrated" -gt 0 ] && th="$th, $n_unrated unrated"
+fi
+# Threads gate the merge only when the repo requires them resolved; otherwise they are information.
+[ "$threads_required" = yes ] && [ -n "$th" ] && reasons+=("$th (resolution required)")
 [ "$(jq -r .isDraft <<<"$view")" = true ] && reasons+=("draft")
-[ -z "$approved" ] && reasons+=("no approval")
+[ -z "$approved" ] && [ "$(jq -r .reviewDecision <<<"$view")" != APPROVED ] && reasons+=("no approval")
+# GitHub says blocked for a reason none of the checks above names (a required team review, a ruleset).
+ms=$(jq -r .mergeStateStatus <<<"$view")
+if [ ${#reasons[@]} -eq 0 ]; then
+	case "$ms" in
+	BLOCKED) reasons+=("blocked by branch rules (GitHub mergeStateStatus BLOCKED)") ;;
+	BEHIND) reasons+=("branch is behind its base") ;;
+	DIRTY) reasons+=("merge conflict") ;;
+	esac
+fi
 
 if [ -n "$approved" ]; then
 	appr="approved: yes ($approved)"
+elif [ "$(jq -r .reviewDecision <<<"$view")" = APPROVED ]; then
+	appr="approved: yes (required reviewers)"
 else
 	appr="approved: no (waiting on ${waiting:-no reviewer requested})"
 fi
 [ -n "$changes" ] && appr="$appr, changes requested by $changes"
 
+extra=""
+if [ "$threads_required" != yes ] && [ -n "$th" ]; then
+	extra=" · $th"
+	[ "$threads_required" = unknown ] && extra="$extra (could not read the repo's thread rule)" || extra="$extra (resolving not required)"
+fi
 if [ ${#reasons[@]} -eq 0 ]; then
-	echo "$label ✅ ready · $appr"
+	echo "$label ✅ ready · $appr$extra"
 else
 	echo "$label ⛔ blocked, $(
 		IFS=,
 		echo "${reasons[*]}" | sed 's/,/, /g'
-	) · $appr"
+	) · $appr$extra"
 fi

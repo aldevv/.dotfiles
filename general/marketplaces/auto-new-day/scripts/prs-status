@@ -186,7 +186,7 @@ message_of() {
       (if .ciRed then "CI turned red" else empty end),
       (if .conflict then "the PR now conflicts with its base branch" else empty end)
     ] as $what
-    | "prs-status: new activity on \(.url): \($what | join("; ")). Read the unresolved review threads (GraphQL reviewThreads, paginated) and the failing checks, fix what is still open locally and commit. Do not push, comment, resolve threads or merge. End with a short report of what you changed and what still needs me."' <<<"$1"
+    | "prs-status: new activity on \(.url): \($what | join("; ")). First git fetch and fast-forward the local branch to the remote PR head (stop and report if they diverged). Then read the unresolved review threads (GraphQL reviewThreads, paginated) and fix only what human reviewers left open, plus any merge conflict, locally and commit. Skip threads started by bots and leave red CI alone: the pr-watch fixers own those, so only mention them in the report. Do not push, comment, resolve threads or merge. End with a short report of what you changed and what still needs me."' <<<"$1"
 }
 
 is_busy_screen() { grep -qE 'esc to interrupt|… \(([0-9]+[hms] ?)+'; }

@@ -4,6 +4,9 @@ Newest first. One entry per `.claude-plugin/plugin.json` version; the pre-commit
 
 **Rollback:** find the commit that set a version with `git log --oneline -S'"version": "<X>"' -- <plugin>/.claude-plugin/plugin.json`, then `git revert <sha>` (or `git checkout <sha> -- <plugin>/<file>` for one file), bump the version, add an entry here, and reinstall (`claude plugin marketplace update <m> && claude plugin update <p>@<m>`).
 
+## 0.1.67 (2026-12-15)
+- Worker cap: `tmux-dispatch.sh` runs new `slot-wait.sh` in each worker window before bootstrap, so at most `caps.max_workers` (default 4, `AUTO_NEW_DAY_MAX_WORKERS` overrides, 0 = no cap) workers run at once. A window over the cap prints `queued`, waits in its pane, and launches by itself when a busy worker writes done/blocked/failed, exits claude, or passes `SLOT_MAX_AGE_MIN` (120). Ten workers starting together ran titan out of memory and panicked the kernel on 2026-12-15.
+
 ## 0.1.66 (2026-12-14)
 - `rtm-window.sh`: the "How to run and verify" pager under claude in in-review and follow-up windows drops from 40% to 13% of the window height.
 
