@@ -2,13 +2,7 @@
 # Docs: https://github.com/anthropics/hunk
 #
 # Supported keys (as of hunk 0.x): theme, mode, exclude_untracked,
-# line_numbers, wrap_lines, agent_notes. Unknown keys are silently ignored.
-#
-# NOTE on Colemak: Hunk does NOT yet support custom keybindings or layout
-# remapping via config. The internal "colemak" string in the binary comes
-# from Chromium's IME tables (Hunk is built on Electron), not from Hunk's
-# own keymap. If/when Hunk adds a [keybindings] section, mirror the lazygit
-# bindings in ../lazygit/config.yml (n/e for next/prev, h/i for blocks).
+# line_numbers, wrap_lines, agent_notes, [keybindings]. Unknown keys are silently ignored.
 
 theme = "tokyo-night"   # any shiki bundled theme id, e.g. tokyo-night, github-dark-default, night-owl
 mode = "stack"          # auto, split, stack
@@ -16,3 +10,21 @@ agent_notes = true      # show review comments by default
 line_numbers = true
 wrap_lines = false
 exclude_untracked = true
+
+# Colemak: same keys as lazygit (../lazygit/config.yml). n/e down/up, h/i left/right,
+# k/K next/previous match, j edits. Defaults those keys displace move to a free key.
+[keybindings]
+"hunk.review.stepDown" = ["down", "n"]
+"hunk.review.stepUp" = ["up", "e"]
+"hunk.review.scrollCodeLeft" = ["left", "shift+left", "h"]
+"hunk.review.scrollCodeRight" = ["right", "shift+right", "i"]
+"hunk.review.editSelectedFile" = "j"
+"hunk.search.next" = "k"
+"hunk.search.previous" = "K"
+"hunk.imagePreview.toggle" = "I"
+"hunk.history.nextCommit" = ["down", "n"]
+"hunk.history.previousCommit" = ["up", "e"]
+"hunk.history.extendNext" = ["shift+down", "N"]
+"hunk.history.extendPrevious" = ["shift+up", "E"]
+"hunk.history.nextMatch" = "k"
+"hunk.history.previousMatch" = "K"
