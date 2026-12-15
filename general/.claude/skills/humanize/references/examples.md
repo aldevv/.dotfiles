@@ -316,6 +316,11 @@ increment from there.
 
 - done, `<method>` is mocked and the domain default is modeled now. (×1)
 
+### Reply: change made per reviewer
+
+- switched back to the direct `<table>` join you suggested, no `<other_table>` hop now. (×1)
+- went with your chat suggestion (×1)
+
 ## Anti-patterns — what NOT to post
 
 Calibration set. Each entry is something we drafted, the user rejected, and what should have shipped instead. Read this whenever a draft starts to sprawl.
