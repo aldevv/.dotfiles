@@ -396,6 +396,8 @@ Each time it fires it also checks npm for a newer `hunkdiff` in the background (
 
 To make the hook **block** PR/MR creation until the user closes Hunk (instead of the default deny-then-retry-then-Allow), change the final `exit 0` to `exit 2`.
 
+The hook also exits early when the user's latest typed message (read from `transcript_path`) contains `pushx`, which means ship without stopping. The work pre-push hook skips its MR/PR go-ahead on the same word.
+
 The hook exits early (no Hunk, no deny) when the current tmux session name matches `AUTO-inreview`, `AUTO-inprogress`, or `AUTO-inreview-others` — the three sessions `auto-new-day` dispatches. Those sessions' dispatch skills already run `/report` themselves before returning control, so re-opening Hunk on a push or `gh pr create` is redundant. To disable the bailout, drop the `case` block at the top of the script.
 
 ## Agent notes visibility
