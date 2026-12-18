@@ -38,7 +38,8 @@ stow -R "$pkg" 2>&1 | grep -v '^BUG in find_stowed_path' || true
 
 # Stow aborts the whole package on any other conflict, so put back every link
 # removed above that it didn't recreate.
-for rel in "${removed[@]}"; do
+# ${arr[@]+...} form: bash 3.2 (macOS) treats an empty array as unbound under set -u.
+for rel in ${removed[@]+"${removed[@]}"}; do
 	dest="$HOME/$rel"
 	[ -e "$dest" ] || [ -L "$dest" ] && continue
 	ln -s "$dotfiles/$pkg/$rel" "$dest"
