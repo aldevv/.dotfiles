@@ -55,7 +55,7 @@ Resolve your Linear user id at the start of this run (never reuse one from an ea
 ## Step 4 — PR merge + approval state (GitHub)
 For each PR URL, one read-only call:
 ```bash
-gh pr view "<pr-url>" --json state,mergedAt,mergedBy,reviewDecision,mergeStateStatus,reviews \
+gh pr view "<pr-url>" --json state,createdAt,mergedAt,mergedBy,reviewDecision,mergeStateStatus,reviews \
   --jq '{
     merged: (.state == "MERGED"),
     mergedBy: (.mergedBy.login // null),
@@ -89,7 +89,7 @@ Compare each timestamp to that approver's approval time. If they asked for anyth
 Resolve the team's members once: `gh api "orgs/<org>/teams/<team>/members" --paginate --jq '.[].login'` (split `approvers_team` on `/` into org and team-slug). Then tag each approver login in the Approved-by column: an official approver renders plain, anyone else gets a `(non-approver)` suffix, so an approval that does not actually clear the PR is visible. Skip this tagging silently if the lookup fails.
 
 ## Step 5 — Render the table
-One row per PR (or per PR-less ticket), grouped so a ticket's rows sit together. Sort: unmerged-and-unapproved first (needs attention), then approved-not-merged, then merged last.
+One row per PR (or per PR-less ticket), grouped so a ticket's rows sit together. Sort by importance, the same order as the Step 6c list: unmerged before merged; among unmerged, ticket priority (Urgent, High, Medium, Low, none), then a PR that another listed PR waits on goes before the one waiting (e.g. a docs PR that describes a feature goes after the PR that ships it), then the oldest PR (`createdAt`) first.
 
 `Ticket | Title | PR | Merged | Approved | Approved by | Handled in`
 
@@ -114,6 +114,9 @@ Close with a small `Recommended actions` table, one row per PR that still needs 
 - `PR`: `[repo#N](pr-url)`.
 - `Next action`: the shortest concrete verb phrase for the ball that's in your court, e.g. `address github-actions changes`, `address <reviewer>'s ask, then merge`, `ping <reviewer> for review`, `merge` (approved + clean + you own the merge), `open a PR`. One phrase, no prose.
 - `Handled in`: same value as the main table's column, so you can see at a glance which actions a sweep window already owns and which still need you.
+
+## Step 6c: Links in order of importance
+End with a numbered list of the unmerged PR URLs only, bare (no markdown links, no titles), in the Step 5 importance order, most important first. A ticket with several PRs lists each. When the operator asks for "just the links", print only this list.
 
 ## Step 7 — "merge" / "create a new release" (operator command)
 When the operator says **"merge <PR>"** for a connector PR shown in the table, run the approved-with-an-ask check (Guardrails), merge it (`gh pr merge --squash --match-head-commit <sha>`), then run this four-part workflow right away **without asking**. The release and the Manuel handoff are part of "merge", never a follow-up to offer. "create a new release" for an already-merged PR runs the same four parts. These two phrases are the only write paths in this skill:

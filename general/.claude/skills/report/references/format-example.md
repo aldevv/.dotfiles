@@ -35,7 +35,7 @@ state, then the link to each PR as the very last lines. `<...>` is a placeholder
 3. Decide <gist of the call> (went with <answer>)
 4. (optional) <short item, exact target>
 
-Merge: ⛔ blocked, 2 unpushed commits, 1 open thread, no approval · approved: no (waiting on <login>)
+Merge: ⛔ blocked, 2 unpushed commits, no approval · approved: no (waiting on <login>) · 1 open thread, 0 blockers, 0 high, 0 medium, 1 low (resolving not required)
 
 - PR: https://github.com/<owner>/<repo>/pull/<n>
 ```

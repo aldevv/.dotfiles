@@ -31,9 +31,17 @@
 # `--model <m>` is added to the claude command. After launch it starts the
 # trust-dialog answerer (safe repos only) and window-watchdog.sh, detached.
 #
+# Worker cap: a bootstrap-window.sh window first runs slot-wait.sh, which holds it
+# until fewer than the cap of workers are busy ($AUTO_NEW_DAY_MAX_WORKERS, else
+# the profile's caps.max_workers, else 4; 0 means no cap). When no slot is free
+# the window is created, this script prints "queued" and a detached copy of it
+# (DISPATCH_RESUME_PANE=<pane>) finishes the launch once the slot is claimed,
+# writing its status line to <log>.dispatch when --log is given.
+#
 # Outputs one status line on stdout:
 #   spawned       # new session or new window created and slash command sent
 #   skipped       # window already exists in the session; nothing changed
+#   queued        # window created, waiting for a worker slot; launches later
 #   blocked: ...  # window created, claude not launched; blocked.md path or reason
 #   failed: ...   # tmux operation returned non-zero; reason follows
 
@@ -67,7 +75,31 @@ die() { echo "failed: $*"; exit 1; }
 [ -n "$SLASH_INVOCATION" ] || die "missing <slash-invocation>"
 
 SCRIPTS_DIR="$(CDPATH= cd "$(dirname "$0")" && pwd)"
+RESUME_PANE=${DISPATCH_RESUME_PANE:-}
+ORIG_BOOTSTRAP_CMD=$BOOTSTRAP_CMD
+[ -n "$RESUME_PANE" ] && [ -n "$LOG_PATH" ] && exec >>"$LOG_PATH.dispatch" 2>&1
 
+# Prints the active profile path (same order as the engine skill), or nothing.
+profile_path() {
+  local p
+  for p in "${AUTO_NEW_DAY_PROFILE:-}" "$HOME/.config/auto-new-day/profile.json" "$SCRIPTS_DIR/../profiles/default.json"; do
+    [ -n "$p" ] && [ -f "$p" ] && { echo "$p"; return; }
+  done
+}
+profile=$(profile_path)
+
+MAX_WORKERS=${AUTO_NEW_DAY_MAX_WORKERS:-}
+if [ -z "$MAX_WORKERS" ] && [ -n "$profile" ]; then
+  MAX_WORKERS=$(jq -r '.caps.max_workers // empty' "$profile" 2>/dev/null || true)
+fi
+[[ "${MAX_WORKERS:-}" =~ ^[0-9]+$ ]] || MAX_WORKERS=4
+IS_CAPPED=0
+if [ "$MAX_WORKERS" != 0 ] && [[ "$BOOTSTRAP_CMD" == *bootstrap-window.sh* ]]; then
+  IS_CAPPED=1
+  BOOTSTRAP_CMD="bash '$SCRIPTS_DIR/slot-wait.sh' $MAX_WORKERS; $BOOTSTRAP_CMD"
+fi
+
+if [ -z "$RESUME_PANE" ]; then
 # Archive a prior-day session of this name (rename it with its creation date
 # postfix) so a new calendar day starts fresh instead of piling onto yesterday's
 # windows. No-op for a same-day session, so within-sweep windows and same-day
@@ -105,9 +137,24 @@ fi
 
 PANE=$(tmux display-message -p -t "=${SESSION}:${WIN_NAME}" '#{pane_id}') \
   || die "tmux display-message $SESSION:$WIN_NAME"
+else
+  PANE=$RESUME_PANE
+fi
 
 # $1=pane option name; prints its value, empty when unset.
 pane_opt() { tmux show-options -p -v -t "$PANE" "$1" 2>/dev/null || true; }
+
+# $1=seconds to wait, 0 for no limit; true once the pane claimed a worker slot.
+wait_for_slot() {
+  local deadline=$((SECONDS + $1)) id
+  while [ "$1" = 0 ] || [ "$SECONDS" -lt "$deadline" ]; do
+    [ -n "$(pane_opt @and_slot)" ] && return 0
+    id=$(tmux display-message -p -t "$PANE" '#{pane_id}' 2>/dev/null)
+    [ -n "$id" ] || die "queued pane exited in $SESSION:$WIN_NAME"
+    sleep 1
+  done
+  return 1
+}
 
 # $@=command; runs it fully detached from this script's lifetime.
 detach() {
@@ -118,13 +165,15 @@ detach() {
   fi
 }
 
-# Prints the active profile path (same order as the engine skill), or nothing.
-profile_path() {
-  local p
-  for p in "${AUTO_NEW_DAY_PROFILE:-}" "$HOME/.config/auto-new-day/profile.json" "$SCRIPTS_DIR/../profiles/default.json"; do
-    [ -n "$p" ] && [ -f "$p" ] && { echo "$p"; return; }
-  done
-}
+if [ "$IS_CAPPED" = 1 ]; then
+  if [ -n "$RESUME_PANE" ]; then
+    wait_for_slot 0
+  elif ! wait_for_slot 3; then
+    detach env DISPATCH_RESUME_PANE="$PANE" "$0" "$SESSION" "$WIN_NAME" "$CWD" "$ORIG_BOOTSTRAP_CMD" "$SLASH_INVOCATION" ${LOG_PATH:+--log "$LOG_PATH"}
+    echo "queued"
+    exit 0
+  fi
+fi
 
 LAUNCH_CWD=$CWD
 ITEM_PREFIX=""
@@ -181,7 +230,6 @@ case "$trust" in
     ;;
 esac
 
-profile=$(profile_path)
 model=""
 if [ -n "$profile" ]; then
   model=$(jq -r --arg b "${SESSION#AUTO-}" '.bucket_models[$b] // empty' "$profile" 2>/dev/null || true)
@@ -208,6 +256,7 @@ fi
 # paste race that a two-step type-then-Enter sequence introduces.
 tmux send-keys -t "$PANE" "$SLASH_INVOCATION" C-m \
   || die "tmux send-keys $SESSION:$WIN_NAME"
+tmux set-option -p -t "$PANE" @and_launched 1
 
 [ "$trust" = "safe" ] && detach "$SCRIPTS_DIR/trust-gate.sh" answer "$PANE"
 [ -n "$ITEM_PREFIX" ] && detach "$SCRIPTS_DIR/window-watchdog.sh" "$PANE" "$ITEM_PREFIX"

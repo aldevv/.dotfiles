@@ -85,4 +85,18 @@ run_prs --baseline
 assert_eq "baseline still runs under the lock" "2026-01-03T00:00:00Z" "$(jq -r '."https://example.com/o/repoA/pull/1".lastHumanAt' "$STATE/prs-status.json")"
 wait
 
+# Approval: an idle window gets a dedicated APPROVED message; a PR with no window spawns nothing.
+jq -n '[{url: "https://example.com/o/repoA/pull/1", number: 1, title: "x", repo: "repoA", branch: "abc-1-fix",
+    mergeable: "MERGEABLE", ci: "SUCCESS", human: [{who: "lead", at: "2026-01-04T00:00:00Z", state: "APPROVED"}],
+    lastHumanAt: "2026-01-04T00:00:00Z", lastHumanBy: "lead"},
+  {url: "https://example.com/o/repoZ/pull/9", number: 9, title: "x", repo: "repoZ", branch: "abc-9-fix",
+    mergeable: "MERGEABLE", ci: "SUCCESS", human: [{who: "lead", at: "2026-01-04T00:00:00Z", state: "APPROVED"}],
+    lastHumanAt: "2026-01-04T00:00:00Z", lastHumanBy: "lead"}]' >"$T/current.json"
+jq '. + {"https://example.com/o/repoZ/pull/9": {url: "https://example.com/o/repoZ/pull/9", lastHumanAt: "2026-01-03T00:00:00Z", ci: "SUCCESS", mergeable: "MERGEABLE"}}' "$STATE/prs-status.json" >"$T/c.json" && mv "$T/c.json" "$STATE/prs-status.json"
+run_prs --dispatch >"$T/out5" 2>&1
+sleep 1
+assert_eq "approval queued with APPROVED message" "1" "$(grep -c 'prs-status: APPROVED by lead on https://example.com/o/repoA/pull/1' "$DISPATCH/ABC-1.inbox.jsonl")"
+assert_eq "approval with no window spawns nothing" "1" "$(grep -c 'approved: https://example.com/o/repoZ/pull/9' "$T/out5")"
+assert_eq "no window spawned for approval" "0" "$(tmux list-windows -a -F '#W' | grep -c 'repoZ')"
+
 finish

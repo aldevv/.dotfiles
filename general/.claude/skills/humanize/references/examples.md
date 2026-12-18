@@ -108,6 +108,7 @@ increment from there.
 - will add that test with the dependency bump so it pins the key against the real package. it merges after the other PR either way. (×1)
 - closing, <customer> is hosted. (×1)
 - right, it doesn't. the `<field>` comment now scopes it to self-hosted. (×1)
+- added the note. the gate stays after <pr>, so the note stays too. (×1)
 
 ### Replies — pushback
 
@@ -239,6 +240,10 @@ increment from there.
 
 - This was a misconfiguration on our side. Remote desktop was flagged as disabled on your workstation, so the dashboard stopped offering it. That's fixed. Refresh the dashboard and it should be back in the connect options. (×1)
 - hi, good! no, i didn't turn anything on at the account level. it was a dev account from the developer program and the only thing i did was add the reports scope to the API client. with the scope it returned all 22 reports. (×1)
+- fixed, it falls back to the normal reader now when the compacted sync is older. (×1)
+- yeah, thats from the bump. (×1)
+- gone after merging main. (×1)
+- done. (×1)
 
 ### Replies — clarifying / asking back
 
@@ -306,6 +311,15 @@ increment from there.
 - done. (×2)
 - empty `<field>` falls back now (×2)
 - gated per <scope>, off by default (×1)
+
+### Confirming a fix
+
+- done, `<method>` is mocked and the domain default is modeled now. (×1)
+
+### Reply: change made per reviewer
+
+- switched back to the direct `<table>` join you suggested, no `<other_table>` hop now. (×1)
+- went with your chat suggestion (×1)
 
 ## Anti-patterns — what NOT to post
 

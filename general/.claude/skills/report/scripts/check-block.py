@@ -16,6 +16,13 @@ SECTIONS = ("Changes", "Feedback", "Findings", "Prior items", "Calls I made", "Y
 TABLE_SECTIONS = ("Feedback", "Findings", "Prior items")
 TABLE_COLUMNS = ("Sev", "Status", "Evidence")
 TIERS = re.compile(r"\b(live|mock|unit-test|none)\b", re.I)
+VAGUE_OWNER = re.compile(
+    r"\b(someone|somebody|anyone)\b|\b(the )?(owners?|owning team|other team|another team)\b"
+    r"|\bwith (prod|production|db|database) access\b",
+    re.I,
+)
+DESTINATION = re.compile(r"(^|[\s(`])[#@][\w.-]+")
+DRAFT = re.compile(r"message-[\w.-]+\.md")
 
 
 def heading(line):
@@ -76,6 +83,14 @@ def check(text, kind=None):
         problems.append("## Your move has no numbered items")
     elif not items[0].startswith("1. **"):
         problems.append("Your move item 1 must be bold: `1. **<action>**`")
+    for item in items:
+        if VAGUE_OWNER.search(item) and not (DESTINATION.search(item) and DRAFT.search(item)):
+            problems.append(
+                "a Your move item hands work to an unnamed person or team; name the `#channel` or `@person`"
+                " (CODEOWNERS, git log, read-only Slack search) and point at the drafted `message-<dest>.md`"
+                f" in the item folder: {item[:80]!r}"
+            )
+            break
 
     for a, b in zip(lines, lines[1:]):
         if a.startswith("|") and b.strip() and not b.startswith("|"):
