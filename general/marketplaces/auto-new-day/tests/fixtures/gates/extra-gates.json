@@ -1,1 +1,1 @@
-{"gates": [{"action": "admin", "policy": "deny", "bash": ["gh label create"]}]}
+{"gates": [{"action": "admin", "policy": "deny", "bash": ["gh label create"]}, {"action": "note", "policy": "draft", "hint": "Use the note-draft skill.", "tool": "^mcp__fake__save_note"}]}
