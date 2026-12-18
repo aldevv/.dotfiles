@@ -21,6 +21,8 @@ alias vF="source _vFa"
 alias cdfzf="source cdfzf"
 alias clauded="claude --dangerously-skip-permissions"
 alias cld="clauded"
+# if 401
+alias fixclaude="claude-gateway auth"
 
 grun() {
   local cmd_args=()

@@ -34,4 +34,4 @@
 	helper = !gh auth git-credential
 [credential "https://live.roost.on.epicgames.com"]
 	helper = 
-	helper = /home/kanon/.local/bin/claude-gateway credential-helper
+	helper = /home/kanon/.local/bin/ai-toolbox credential-helper

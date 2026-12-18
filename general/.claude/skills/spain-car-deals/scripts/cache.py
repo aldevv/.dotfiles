@@ -5,17 +5,23 @@
                                and "times_shown": how many reports it has been in, counting today's
   cache.py save EVALUATED.jsonl  store evaluated listings (any fields, must have url, price, km; set reported=true on report rows)
   cache.py gone CARDS.jsonl    previously reported listings missing from today's cards
+  cache.py market ROWS.jsonl   add "market_median" / "market_comps": median cash of the same model, year +-1, km +-25k
+                               (today's rows plus the cache); median is null under 5 comparable cars
   cache.py selftest
 """
 import glob
 import json
 import os
+import statistics
 import sys
 import tempfile
 from datetime import date
 
 CACHE = os.path.expanduser(os.environ.get("SPAIN_CAR_CACHE", "~/.cache/spain-car-deals/listings.json"))
 PRUNE_DAYS = 30
+COMP_KM = 25000
+COMP_MIN = 5
+JUNK_PRICE = 3000
 REPORTS = os.path.join(os.path.dirname(CACHE), "report-*.*")
 
 
@@ -108,6 +114,31 @@ def tag(card, cache, reports=None):
     return {**card, "status": status, "emoji": EMOJI[status], "old_price": cached.get("cash") or cached.get("price"), "old_km": cached.get("km")}
 
 
+def cash_of(rec):
+    return as_euros(rec.get("cash") or rec.get("price"))
+
+
+def is_comparable(a, b):
+    if not (a.get("year") and b.get("year") and a.get("km") and b.get("km")):
+        return False
+    is_same_model = str(a.get("model") or "").lower() == str(b.get("model") or "").lower()
+    return is_same_model and is_close_year(a["year"], b["year"]) and abs(a["km"] - b["km"]) <= COMP_KM
+
+
+def with_market(row, pool):
+    prices = sorted(cash_of(r) for r in pool
+                    if r.get("url") != row.get("url") and is_comparable(r, row) and (cash_of(r) or 0) >= JUNK_PRICE)
+    median = statistics.median(prices) if len(prices) >= COMP_MIN else None
+    return {**row, "market_median": median, "market_comps": len(prices)}
+
+
+def market(path):
+    rows = read_jsonl(path)
+    pool = {**load(), **{r["url"]: r for r in rows}}.values()
+    for row in rows:
+        print(json.dumps(with_market(row, pool), ensure_ascii=False))
+
+
 def gone(path):
     cache = load()
     seen_today = {c["url"] for c in read_jsonl(path)}
@@ -162,9 +193,17 @@ def selftest():
         reports = {"2026-01-01": "see a here", "2026-01-02": "see other-site", "2026-01-03": "nothing"}
         assert tag({"url": "other-site", "price": 100, "km": 5}, cache, reports)["times_shown"] == 3
         assert tag({"url": "b", "price": 1, "km": 1}, cache, reports)["times_shown"] == 1
+        pool = [{"url": f"c{i}", "model": "Toyota C-HR", "year": 2021, "km": 60000 + i, "cash": 20000} for i in range(5)]
+        pool += [{"url": "old", "model": "Toyota C-HR", "year": 2019, "km": 125000, "cash": 12900},
+                 {"url": "junk", "model": "Toyota C-HR", "year": 2021, "km": 60000, "cash": 332},
+                 {"url": "kia", "model": "Kia Sportage", "year": 2021, "km": 60000, "cash": 9000}]
+        newer = with_market({"url": "x", "model": "Toyota C-HR", "year": 2021, "km": 70000, "cash": 18990}, pool)
+        assert newer["market_median"] == 20000 and newer["market_comps"] == 5
+        older = with_market({"url": "y", "model": "Toyota C-HR", "year": 2019, "km": 125000, "cash": 12900}, pool)
+        assert older["market_median"] is None and older["market_comps"] == 1
     print("selftest ok")
 
 
 if __name__ == "__main__":
     cmd, *args = sys.argv[1:] or ["help"]
-    {"check": check, "save": save, "gone": gone, "selftest": selftest}.get(cmd, lambda *_: print(__doc__))(*args)
+    {"check": check, "save": save, "gone": gone, "market": market, "selftest": selftest}.get(cmd, lambda *_: print(__doc__))(*args)
