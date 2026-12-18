@@ -524,8 +524,10 @@ def guidance(gate):
     if policy == "deny":
         return "This is never allowed inside an AUTO window. Leave it to the operator and say so in your report."
     if policy == "draft":
+        hint = gate.get("hint")
         return (f"Write a draft for the operator instead (for example under $AUTO_NEW_DAY_DATE_DIR/dispatch/). "
-                f"It runs only after the operator types `approve {action}` in this window.")
+                f"It runs only after the operator types `approve {action}` in this window."
+                + (f" {hint}" if hint else ""))
     return (f"Needs the operator: stop, say what is ready, and let them type `approve {action}` "
             f"(or e.g. `{action} it`) in this window. The approval lasts 30 minutes. AUTO_NEW_DAY_APPROVED=1 does not count here.")
 

@@ -4,6 +4,22 @@ Newest first. One entry per `.claude-plugin/plugin.json` version; the pre-commit
 
 **Rollback:** find the commit that set a version with `git log --oneline -S'"version": "<X>"' -- <plugin>/.claude-plugin/plugin.json`, then `git revert <sha>` (or `git checkout <sha> -- <plugin>/<file>` for one file), bump the version, add an entry here, and reinstall (`claude plugin marketplace update <m> && claude plugin update <p>@<m>`).
 
+## 0.1.71 (2026-12-18)
+- `new-day`: new "Operator-requested dispatch" section. A hand-requested dispatch first checks the item's blockers and start conditions live, clears what a local window can, and does not spawn while a blocker is open unless the operator says so after seeing the blocker list.
+
+## 0.1.70 (2026-12-18)
+- `gate-hook.py`: a `draft`-policy gate can carry an optional `hint`, appended to the deny message. A pack uses it to point the window at its drafting skill instead of the generic "write a draft" line.
+
+## 0.1.69 (2026-12-16)
+- `new-day` Step 7: an `inprogress` item that `triage.sh` skips with "state changed since prior dispatch" now gets a worker with `--force`, not a follow-up window. Follow-up windows stay for unchanged skips and resumes. An own open PR is never reported only as "already handled".
+- `triage.sh` prints `drop done-no <date>: <reason>` for an `inprogress` item whose latest prior `done.json` has verdict `no`, so such a ticket gets no worker and no follow-up window each day (one report row). `--force` still re-dispatches.
+
+## 0.1.68 (2026-12-15)
+- `prs-status`: a new human APPROVED review is its own event. The PR's live window gets `prs-status: APPROVED by <login> on <url>` and only checks what still gates the merge (`mergeStateStatus`, required checks, any ask from the approver); an approval with no live window is logged and spawns nothing. The new-activity prompt now fetches and fast-forwards first and fixes only human threads and conflicts, leaving bot threads and red CI to the pr-watch fixers.
+
+## 0.1.67 (2026-12-15)
+- Worker cap: `tmux-dispatch.sh` runs new `slot-wait.sh` in each worker window before bootstrap, so at most `caps.max_workers` (default 4, `AUTO_NEW_DAY_MAX_WORKERS` overrides, 0 = no cap) workers run at once. A window over the cap prints `queued`, waits in its pane, and launches by itself when a busy worker writes done/blocked/failed, exits claude, or passes `SLOT_MAX_AGE_MIN` (120). Ten workers starting together ran titan out of memory and panicked the kernel on 2026-12-15.
+
 ## 0.1.66 (2026-12-14)
 - `rtm-window.sh`: the "How to run and verify" pager under claude in in-review and follow-up windows drops from 40% to 13% of the window height.
 

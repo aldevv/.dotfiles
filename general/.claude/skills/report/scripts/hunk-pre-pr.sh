@@ -57,6 +57,32 @@ while IFS= read -r seg; do
 done < <(printf '%s\n' "$tool_command" | sed -E 's/[[:space:]]+(\&\&|\|\|)[[:space:]]+/\n/g; s/[[:space:]]*;[[:space:]]+/\n/g')
 [[ -n "$tool_label" ]] || exit 0
 
+# "pushx" in the user's latest typed message means ship without stopping (push, PR, merge, deploy),
+# so skip the Hunk pause. Same rule as the work pre-push hook.
+transcript="$(printf '%s' "$hook_input" | jq -r '.transcript_path // empty' 2>/dev/null || true)"
+if [[ -n "$transcript" && -r "$transcript" ]] && python3 - "$transcript" <<'PY'
+import json, re, sys
+for line in reversed(open(sys.argv[1], encoding="utf-8", errors="replace").read().splitlines()):
+    try:
+        e = json.loads(line)
+    except ValueError:
+        continue
+    if e.get("type") != "user" or e.get("isMeta"):
+        continue
+    c = e.get("message", {}).get("content")
+    if isinstance(c, list):
+        if any(isinstance(p, dict) and p.get("type") == "tool_result" for p in c):
+            continue
+        c = " ".join(p.get("text", "") for p in c if isinstance(p, dict))
+    if not isinstance(c, str) or c.lstrip().startswith(("<task-notification", "<command-", "<local-command", "<system-reminder", "<bash-")):
+        continue
+    sys.exit(0 if re.search(r"\bpushx\b", re.sub(r"<pasted_content\b.*?</pasted_content>", " ", c, flags=re.S), re.I) else 1)
+sys.exit(1)
+PY
+then
+  exit 0
+fi
+
 # Best-effort: cd to the last `cd <path>` in the chained command so the rest
 # of the hook (git rev-parse, diff) runs in the target repo. Claude Code
 # spawns the hook in the session cwd, not the about-to-run command's

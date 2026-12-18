@@ -8,6 +8,7 @@
 #   skip <one-line reason>
 #   discard <case-name> <one-line detail>
 #   defer blocked-by <KEY>   (inprogress only, from --relations)
+#   drop done-no <reason>    (inprogress only: the latest prior done.json has verdict "no")
 #
 # Called from SKILL.md Steps 7.1 / 7b.1 / 7c.1 per candidate. Replaces
 # the inline discard + resume walk with one deterministic script call.
@@ -347,6 +348,24 @@ if [ "$BUCKET" = "inprogress" ] && [ -n "$RELATIONS" ]; then
     echo "defer blocked-by $blocker"
     exit 0
   fi
+fi
+
+# ------------------------------------------------------------------
+# Done-no drop (inprogress only): the latest prior sweep's worker finished this
+# ticket with verdict "no" (nothing to implement). No worker, no follow-up window,
+# one report row. --force (handled above) still re-dispatches.
+# ------------------------------------------------------------------
+if [ "$BUCKET" = "inprogress" ] && [ -d "$DATES_DIR" ]; then
+  for d in $(ls -1 "$DATES_DIR" 2>/dev/null | sort -r); do
+    [ "$d" = "$TODAY" ] && continue
+    m="$DATES_DIR/$d/dispatch/$MANIFEST_BASE.done.json"
+    [ -f "$m" ] || continue
+    if [ "$(jq -r '.verdict // ""' "$m" 2>/dev/null)" = "no" ]; then
+      echo "drop done-no $d: $(jq -r '.reason // "worker verdict no"' "$m" 2>/dev/null)"
+      exit 0
+    fi
+    break
+  done
 fi
 
 # ------------------------------------------------------------------

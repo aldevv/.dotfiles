@@ -62,6 +62,12 @@ what the thing is, in a few words, where it is used.
   in words (`push checklist: 5 of 6 passed, failed: <item>`).
 - `Merge:` is the output of `~/.claude/skills/report/scripts/merge-state.sh <pr> --repo-dir <checkout>`
   (add `--named` for several PRs), run this turn after any push. Print it as is.
+  The verdict follows GitHub (`mergeStateStatus`, `reviewDecision`) plus unpushed commits, CI red,
+  conflicts and changes requested. Open threads gate it only when the repo requires them resolved.
+  Otherwise they ride along after the approval as `N open threads, 0 blockers, 0 high, 0 medium,
+  1 low (resolving not required)`, counted from the severity word in each thread's first comment
+  (`blocker`, `high`/`major`, `medium`, `low`/`minor`/`nit`/`suggestion`; none found: `N unrated`).
+  So the line says which open threads matter without opening the PR.
 
 ## Tables
 
@@ -92,8 +98,11 @@ what the thing is, in a few words, where it is used.
 - `## Your move` is the only to-do list: numbered, verb first, exact target (command, `~` path,
   link, login), one short sentence each, optional items last. Item 1 is bold and acts on the first
   blocker on the `Merge:` line, e.g. the push command, the drafted replies' path, a decision,
-  `Merge it`, or `Nothing, waiting on <login>`. Blocked on someone else: the message and where to
-  send it, owner found during the run.
+  `Merge it`, or `Nothing, waiting on <login>`. Blocked on someone else (a prod query, access, an
+  approval from another team): never "someone with X needs to Y". Find the owner during the run
+  (CODEOWNERS, `git log` on the file, read-only Slack search for the topic's channel), write the
+  message to `message-<channel-or-person>.md` in the item folder, and the item reads
+  `Send ~/…/message-<dest>.md to #<channel> (cc @<person>)`. `check-block.py` rejects an unnamed owner.
 
 ## Printing
 

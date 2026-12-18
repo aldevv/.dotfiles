@@ -12,7 +12,8 @@
 #   --dry-run    with --dispatch: print the routing decision, touch no tmux, keep the cache.
 #
 # An event is: a new comment / review / thread reply by a human other than you, CI turning red,
-# or the PR turning CONFLICTING. Bot activity is ignored (pr-watch handles bot reviews).
+# or the PR turning CONFLICTING. A new human APPROVED review is flagged as an approval so the PR's
+# session says so at once; an approval-only event never spawns a new window (it only updates one). Bot activity is ignored (pr-watch handles bot reviews).
 # Inbox: <date_dir>/dispatch/<ITEM>.inbox.jsonl, one event per line ({id, item, pane, text,
 # attempts, consumed_at, via}). The plugin's Stop hook (inbox-hook.py) hands unconsumed lines to
 # the pane's claude when its turn ends. A pane idle at an empty prompt gets the text typed in
@@ -117,7 +118,7 @@ query($q: String!) {
         url number title headRefName mergeable
         repository { name }
         comments(last: 30) { nodes { author { __typename login } createdAt } }
-        reviews(last: 30) { nodes { author { __typename login } submittedAt } }
+        reviews(last: 30) { nodes { author { __typename login } submittedAt state } }
         reviewThreads(last: 50) { nodes { comments(last: 10) { nodes { author { __typename login } createdAt } } } }
         commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
       }
@@ -134,10 +135,10 @@ GQL
     ci: (.commits.nodes[0].commit.statusCheckRollup.state // "NONE"),
     human: [
       (.comments.nodes[] | {a: .author, at: .createdAt}),
-      (.reviews.nodes[] | {a: .author, at: .submittedAt}),
+      (.reviews.nodes[] | {a: .author, at: .submittedAt, state}),
       (.reviewThreads.nodes[].comments.nodes[] | {a: .author, at: .createdAt})
       | select(.a.__typename == "User" and .a.login != $me and .at != null)
-      | {who: .a.login, at}
+      | {who: .a.login, at, state: (.state // null)}
     ]
   })
   | map(. + {lastHumanAt: ([.human[].at] | max // ""), lastHumanBy: ((.human | max_by(.at)) // {} | .who // "")})' <<<"$current")"
@@ -161,6 +162,7 @@ events="$(jq -c --argjson cache "$cache" '
   | {
       url, number, title, branch, repo,
       newComments: [$pr.human[] | select(.at > ($prev.lastHumanAt // ""))],
+      approvedBy: ([$pr.human[] | select(.at > ($prev.lastHumanAt // "") and .state == "APPROVED") | .who] | unique),
       ciRed: (($pr.ci == "FAILURE" or $pr.ci == "ERROR") and ($prev.ci != "FAILURE" and $prev.ci != "ERROR")),
       conflict: ($pr.mergeable == "CONFLICTING" and $prev.mergeable != "CONFLICTING")
     }
@@ -186,7 +188,11 @@ message_of() {
       (if .ciRed then "CI turned red" else empty end),
       (if .conflict then "the PR now conflicts with its base branch" else empty end)
     ] as $what
-    | "prs-status: new activity on \(.url): \($what | join("; ")). Read the unresolved review threads (GraphQL reviewThreads, paginated) and the failing checks, fix what is still open locally and commit. Do not push, comment, resolve threads or merge. End with a short report of what you changed and what still needs me."' <<<"$1"
+    | ([.newComments[] | select(.state != "APPROVED")] | length == 0) as $approvalOnly
+    | if (.approvedBy | length) > 0 and $approvalOnly and (.ciRed | not) and (.conflict | not) then
+        "prs-status: APPROVED by \(.approvedBy | join(", ")) on \(.url). Check live what else gates the merge: gh pr view --json mergeStateStatus,reviewDecision (the mergeable field only means no conflicts, never that it can merge), required checks, and whether the approver asked for anything in the review body or a later comment, then report in one or two lines: approved by whom, and what is left before merge. Do not push, comment, resolve threads or merge."
+      else
+      "prs-status: new activity on \(.url)\(if (.approvedBy | length) > 0 then " (APPROVED by \(.approvedBy | join(", ")))" else "" end): \($what | join("; ")). First git fetch and fast-forward the local branch to the remote PR head (stop and report if they diverged). Then read the unresolved review threads (GraphQL reviewThreads, paginated) and fix only what human reviewers left open, plus any merge conflict, locally and commit. Skip threads started by bots and leave red CI alone: the pr-watch fixers own those, so only mention them in the report. Do not push, comment, resolve threads or merge. End with a short report of what you changed and what still needs me." end' <<<"$1"
 }
 
 is_busy_screen() { grep -qE 'esc to interrupt|… \(([0-9]+[hms] ?)+'; }
@@ -344,6 +350,13 @@ dispatch() {
     inbox_add "$STATE_DIR/dates/$TODAY/dispatch/$item.inbox.jsonl" "$id" "$item" "$pane" "$url" "$msg"
     log "queued: $url -> $target ($win) as $id"
     echo "queued: $url -> $target ($win)"
+    return 0
+  fi
+
+  # An approval with nothing else to act on only updates a live window; it never spawns a recheck run.
+  if [ "$(jq -r '(.approvedBy | length) > 0 and ([.newComments[] | select(.state != "APPROVED")] | length == 0) and (.ciRed | not) and (.conflict | not)' <<<"$event")" = true ]; then
+    log "approved: $url by $(jq -r '.approvedBy | join(",")' <<<"$event"), no live window, nothing spawned"
+    echo "approved: $url (no live window)"
     return 0
   fi
 

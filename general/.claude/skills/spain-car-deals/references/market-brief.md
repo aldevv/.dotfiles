@@ -46,7 +46,7 @@ Note: listing years sometimes differ between the card and the URL (seen on 4 car
 
 Budget change (2026-12-10): the default max is now 22,000 EUR cash and any brand counts, so RAV4 and Lexus UX rarely fit. Extra full-hybrid SUVs worth checking at this budget, no researched thresholds yet (use the live search median): Kia Niro HEV/PHEV, Hyundai Kona Hybrid, Renault Captur E-Tech / Arkana E-Tech (full hybrid only, not the 12V/48V "mild hybrid" versions), Nissan Juke Hybrid, Toyota Corolla Cross. Benchmark: the buyer's favourite was a C-HR 125H Active 2022, 64.7k km, 18,990 EUR cash from a dealer.
 
-Dropped or skip: Tesla Model Y and other EVs (48% value kept after 3 years, Tesla price cuts); Ford Kuga PHEV (battery recall); BYD; MG ZS (cheap, unproven resale); RAV4 PHEV and Suzuki Across (its twin) and new-gen CR-V e:HEV are almost always over 30k (not checked); Corolla Cross and ZR-V scarce and near or over budget; Nissan Qashqai e-Power (no residual data, middling liquidity).
+Not dropped any more (2026-12-15: every brand is ranked on the deal alone). Flag these in `Why / flags` instead: Tesla Model Y and other EVs (48% value kept after 3 years, Tesla price cuts); Ford Kuga PHEV (battery recall, ask whether the recall work was done); BYD; MG ZS (unproven resale). Usually over budget: RAV4 PHEV and Suzuki Across (its twin) and new-gen CR-V e:HEV are almost always over 30k (not checked); Corolla Cross and ZR-V scarce and near or over budget; Nissan Qashqai e-Power (no residual data, middling liquidity).
 
 ## 3. Where to search (ranked)
 
@@ -68,7 +68,7 @@ Caveat on portal counts: the coches.net `hibrido` filter likely includes mild hy
 
 | Brand group | Max km | Why |
 |---|---|---|
-| Toyota, Lexus | Up to about 150k km if full official service history (Relax renews to 250k km). Sweet spot under 100k km for easy resale | Relax cover; resale report: no value cliff at 100k km, about 6% value per 25k km |
+| Toyota, Lexus | Up to about 130k km at purchase (2026-12-15: buyer drives 10k km/yr and sells within 5 years, so this sells under about 180k) with full official service history (Relax renews to 250k km). Sweet spot under 100k km for easy resale | Relax cover; resale report: no value cliff at 100k km, about 6% value per 25k km |
 | Honda | Up to about 120k km with full Honda history (no Relax-type cover; my estimate) | Same e:HEV reliability reputation, but no long warranty to sell on |
 | Acura | Not sold in Spain, ignore | - |
 | Everyone else (Kia, Hyundai, Nissan, etc.) | **Hard max 100k km** (buyer's rule, stricter than the resale report's 150k for Kia) | Buyer's rule wins |

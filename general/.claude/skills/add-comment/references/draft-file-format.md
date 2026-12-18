@@ -18,9 +18,9 @@ The qa helper opens the draft file described below in a sibling tmux **pane** (o
 
    ## each `---`-delimited block is one PR comment to post
    ## edit `- answer:` to change the body
-   ## set `- answer: SKIP` (or empty the value, or delete the whole block) to drop it
-   ## `- shorter_answer:` is display-only, copy over `- answer:` if you prefer the shorter one
-   ## `- context:` is display-only
+   ## delete `- answer:` (or set it to empty or `SKIP`) to post `- shorter_answer:` instead
+## set both to `SKIP`, or delete the whole block, to drop it
+      ## `- context:` is display-only
    ## `- comment:` (only in reply blocks) is what the reviewer said, display-only
    ## `- answer:` is ALWAYS the last item in a block
    ## when done, tell me "post" (in the claude pane) — i re-read this file, post the survivors, then clean up
@@ -118,7 +118,7 @@ The qa helper opens the draft file described below in a sibling tmux **pane** (o
    - `- kind:` → display-only, one of `new-line`, `reply`, `top-level`, optionally followed by a parenthesized severity/evidence tag for review batches (`new-line (BLOCKER traced)`). The parser derives the actual kind from the presence rules below, not from this bullet.
    - `- comment:` → **only present on reply blocks.** Display-only. On new-line and top-level blocks, do NOT include a `- comment:` bullet — the new comment IS the reply, there's no reviewer statement to quote.
    - `- answer:` → the body that will actually be posted. **ALWAYS the last bullet in the block.** Editable. Set to `SKIP` (case-insensitive), leave empty, or delete the whole block to drop it.
-   - `- shorter_answer:` → the SHORTEST postable form of `- answer:`: the ONE core point, ideally a single line. **Default to just the position / the observation itself, then STOP.** The reason, the mechanism, and the ask are ALL cuttable, drop them unless removing them makes the point unclear or wrong. Worked example: for the full answer "`*assignedUser.LastUpdated` is deref'd here with no nil check, same at :509. it's `*time.Time`/`omitempty` and zap evals eagerly so `Debug` doesn't dodge it, panics after the grant already succeeded if the vendor omits it. guard it or use `zap.Any`", the shorter_answer is just "`*assignedUser.LastUpdated` is deref'd with no nil check (same at :509)." Keep ONLY: (1) the position, hedged to match how you verified it (never upgrade an inference to a verdict, see "Match the claim's strength" above), and (2) a doc/spec URL on its own trailing line (URLs are free, never counted against length). The URL is PREFERRED, not just tolerated: short + a doc link is the ideal shape, so keep the one from `- answer:` and add one when the point has a public source the answer didn't link (as long as it genuinely backs the claim). The best shorter_answer is one line plus a link. Everything else goes: the reason, the mechanism, restated symbol names, magnitude/severity, the "not blocking since..." aside, the "or better..." fork, the confessional tail, and usually the ask too (a bare observation on the anchor line stands on its own, the author can see the code). Target ONE sentence; a second only when the point is genuinely wrong without it. Plain words, full nouns not slang. **The parser ignores this bullet.** It exists so the operator can eyeball a very short alternate and copy it over `- answer:`, so it must be genuinely postable, not a teaser.
+   - `- shorter_answer:` → the SHORTEST postable form of `- answer:`: the ONE core point, ideally a single line. **Default to just the position / the observation itself, then STOP.** The reason, the mechanism, and the ask are ALL cuttable, drop them unless removing them makes the point unclear or wrong. Worked example: for the full answer "`*assignedUser.LastUpdated` is deref'd here with no nil check, same at :509. it's `*time.Time`/`omitempty` and zap evals eagerly so `Debug` doesn't dodge it, panics after the grant already succeeded if the vendor omits it. guard it or use `zap.Any`", the shorter_answer is just "`*assignedUser.LastUpdated` is deref'd with no nil check (same at :509)." Keep ONLY: (1) the position, hedged to match how you verified it (never upgrade an inference to a verdict, see "Match the claim's strength" above), and (2) a doc/spec URL on its own trailing line (URLs are free, never counted against length). The URL is PREFERRED, not just tolerated: short + a doc link is the ideal shape, so keep the one from `- answer:` and add one when the point has a public source the answer didn't link (as long as it genuinely backs the claim). The best shorter_answer is one line plus a link. Everything else goes: the reason, the mechanism, restated symbol names, magnitude/severity, the "not blocking since..." aside, the "or better..." fork, the confessional tail, and usually the ask too (a bare observation on the anchor line stands on its own, the author can see the code). Target ONE sentence; a second only when the point is genuinely wrong without it. Plain words, full nouns not slang. **It posts when the operator deletes `- answer:`** (or sets it to empty or `SKIP`), per `post.md` body-resolution priority, so it must be genuinely postable, not a teaser.
      - **Links (URLs) are free and stay** on their own trailing line (own paragraph, blank line above), verbatim, not counted against the length.
      - **Links (URLs) are always allowed and do not count against the length.** Keep the spec URL from the answer, on its own line at the end, exactly as-is. Don't strip URLs to save characters.
      - Keep the same nouns spelled out ("capabilities" not "caps", "documentation" not "docs"); do NOT trade brevity for slang or abbreviations.
@@ -179,8 +179,8 @@ A worked example of the file shape:
 
 ## each `---`-delimited block is one PR comment to post
 ## edit `- answer:` to change the body
-## set `- answer: SKIP` (or empty the value, or delete the whole block) to drop it
-## `- shorter_answer:` is display-only, copy over `- answer:` if you prefer it
+## delete `- answer:` (or set it to empty or `SKIP`) to post `- shorter_answer:` instead
+## set both to `SKIP`, or delete the whole block, to drop it
 ## `- context:` is display-only
 ## `- comment:` (only in reply blocks) is what the reviewer said, display-only
 ## `- answer:` is ALWAYS the last item in a block

@@ -27,3 +27,7 @@ Inside `~/work` / `$WORK`, the work tree's own MR/PR description rules apply ins
 - Invoke the `add-comment` skill before drafting or posting any PR/MR comment, even when I only ask for a draft. It owns the draft format, the optional fact-check and the post gate; never hand-write a reply as chat prose.
 - Posting (`gh pr comment`, `gh pr review`, `gh api .../comments`, `glab mr note`) needs my approval for that comment right before the post. "yes" to a compound question covers code/commit/push only. Bot replies count.
 - "draft" / "draft a reply" / "draft for <X>" means: run `add-comment` in draft-only mode, show the draft, stop. No `gh`/`glab` posting, no `AskUserQuestion` with a "Post it" option, no examples-log append. Posting starts only when I separately say "post" / "post it" / "send it"; bundling a post option with the draft cuts me out of the gate I asked for.
+
+## Naming PRs in replies
+
+- Whenever a reply mentions a PR or MR (planned, open or merged), name its repo as `org/repo` next to it (`org/repo` PR #12, "PR to `org/repo`"). Never just "the role PR" or "the builder PR".
