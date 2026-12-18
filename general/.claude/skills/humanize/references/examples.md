@@ -13,7 +13,7 @@ increment from there.
 
 ### Replies — agreeing or already done
 
-- done. (×230)
+- done. (×232)
 - good catch, will fix. (×1)
 - fixed. (×12)
 - done (×19)
@@ -287,6 +287,7 @@ increment from there.
 - not confirmed live yet, we'll ask the customer to run that query before turning it on. flag is off by default. (×1)
 - noted, whoever merges second fixes the constructor call in the test helper. (×1)
 - yep, the constructor never reads it and the vendored copy is still the old version, so the box does nothing today. going with (b): once the other PR is released i'll bump the vendored copy and pass the bool through here. (a) doesn't fit since the field only shows in-process, and (c) leaves a map entry with nothing behind it. keeping this as a draft until then, and agreed on the hold. not sure yet how the customer runs it, checking (×1)
+- <person>'s answer is in this thread: <link>. (×1)
 
 ### Ticket status updates
 

@@ -88,6 +88,11 @@ for c in 'gh pr merge 12 --squash' 'gh pr comment 12 --body hi' 'gh pr edit 12 -
   check "not gated: $c" allow "$(bash_payload "$c")"
 done
 check "linear write allowed" allow "$(tool_payload mcp__plugin_linear_linear__save_issue '{"id":"ABC-1","state":"Done"}')"
+check "draft gate denies a tool post" deny "$(tool_payload mcp__fake__save_note '{"body":"x"}')"
+case "$(run_hook pre "$(tool_payload mcp__fake__save_note '{"body":"x"}')")" in
+  *"Use the note-draft skill."*) assert_eq "draft gate shows its hint" ok ok ;;
+  *) assert_eq "draft gate shows its hint" ok missing ;;
+esac
 check "github merge tool allowed" allow "$(tool_payload mcp__plugin_github_github__merge_pull_request '{"pullNumber":1}')"
 check "slack send allowed" allow "$(tool_payload mcp__claude_ai_Slack__slack_send_message '{"text":"x"}')"
 check "write tool allowed" allow "$(tool_payload Write '{"file_path":"/tmp/x/main.go","content":"x"}')"

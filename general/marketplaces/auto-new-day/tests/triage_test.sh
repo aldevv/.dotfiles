@@ -56,4 +56,20 @@ assert_eq "marker file itself is left in place" "yes" "$([ -f "$M/ABC-6.md" ] &&
 triage --bucket inprogress --key ABC-6 --updated-at "not a date" >/dev/null 2>&1
 assert_eq "bad --updated-at exits 1" "1" "$?"
 
+D="$S/state/dates"
+mkdir -p "$D/2026-01-13/dispatch" "$D/2026-01-14/dispatch"
+echo '{"verdict":"no","reason":"no documented signal, no code"}' >"$D/2026-01-14/dispatch/ABC-7.done.json"
+assert_eq "inprogress with a prior verdict no is dropped" \
+  "drop done-no 2026-01-14: no documented signal, no code" \
+  "$(triage --bucket inprogress --key ABC-7)"
+assert_eq "--force re-dispatches a done-no item" "dispatch" "$(triage --bucket inprogress --key ABC-7 --force)"
+assert_eq "done-no does not drop inreview-others" "dispatch" \
+  "$(triage --bucket inreview-others --key ABC-7 --pr-url "$PR/pull/8")"
+echo '{"verdict":"no","reason":"old"}' >"$D/2026-01-13/dispatch/ABC-8.done.json"
+echo '{"verdict":"yes","reason":"newer"}' >"$D/2026-01-14/dispatch/ABC-8.done.json"
+assert_eq "only the latest prior manifest counts" "dispatch" "$(triage --bucket inprogress --key ABC-8)"
+mkdir -p "$D/2026-01-15/dispatch"
+echo '{"verdict":"no","reason":"today"}' >"$D/2026-01-15/dispatch/ABC-9.done.json"
+assert_eq "today's own manifest is not a prior drop" "dispatch" "$(triage --bucket inprogress --key ABC-9)"
+
 finish
