@@ -1,0 +1,6 @@
+{
+  "uuid": "ram-usage@kanon",
+  "name": "RAM Usage",
+  "description": "Shows used RAM in the top bar.",
+  "shell-version": ["45", "46", "47", "48"]
+}

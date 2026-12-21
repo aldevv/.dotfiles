@@ -26,7 +26,7 @@ The `lazy-scan-reminder.sh` hook lists unread lazy files in scope on `Write`/`Ed
 - [android.md](.claude/lazy/android.md): any `adb` command; installing/testing an app or Android/Flutter on the phone; phone settings; an Okta Verify push; adb Wi-Fi pairing.
 - [phone.md](.claude/lazy/phone.md): running on the phone (`uname -r` has `android`, hostname `localhost`, `id=phone` in `~/.machine_metadata`); `pm`/`am`/`docker`/APK there; odd `command not found` or `GOROOT` errors; "termux", "my phone".
 - [mac-input.md](.claude/lazy/mac-input.md): `cliclick` or `osascript` keystroke/click; a synthetic Enter ignored; filling a macOS password dialog; Colemak while automating input.
-- [playwright.md](.claude/lazy/playwright.md): any `mcp__plugin_playwright_playwright__*` call, CDP browser or Playwright script; "pnogui", "playwright no gui", "headless playwright", browser "agent mode", the browser stealing focus.
+- [playwright.md](.claude/lazy/playwright.md): any browser step or `browser-*` agent, any `mcp__playwright*__*` call, CDP browser or Playwright script; "pnogui", "playwright no gui", "headless playwright", browser "agent mode", the browser stealing focus.
 - [personal.md](.claude/lazy/personal.md) (private, may be absent): house, apartment, rent, building fee ("administración"), landlord, a monthly bill; `pay-*` or `storage-apartment` skills, a `pay-guard` block; which personal email, bank or ntfy topic to use.
 
 ## Editing a `~/work` repo from a foreign cwd

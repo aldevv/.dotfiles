@@ -24,3 +24,5 @@ general/.config/tmux/plugins/tmux-resurrect-claude
 general/.config/tmux/plugins/tmux-resurrect/save_command_strategies/claude.sh
 general/marketplaces/flow/
 .serena/
+general/.local/share/gnome-shell/extensions/*
+!general/.local/share/gnome-shell/extensions/ram-usage@kanon/

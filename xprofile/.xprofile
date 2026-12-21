@@ -137,9 +137,10 @@ status_bar &
 
 
 
-# systemd's autorandr.service runs at boot before X is up, so apply the profile at login too
+# systemd's autorandr.service runs at boot before X is up, so apply the profile at login too.
+# Run it in the foreground: backgrounded, xmonad/feh/trayer start at the old resolution and come up the wrong size.
 [[ -n $(command -v autorandr) ]] &&
-	autorandr --change &>/dev/null &
+	autorandr --change &>/dev/null
 
 hacks() {
   if [[ -f /usr/lib/polkit-kde-authentication-agent-1 ]]; then

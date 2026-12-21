@@ -2,7 +2,8 @@
 
 ## Driving the browser
 
-- Never ask the user to do anything in the browser. Use the Playwright MCP tools directly; they launch the browser themselves.
+- Browsers are on-demand subagents, not session MCPs (changed 2026-12-21: global MCPs ran idle in every session, ~7 GB). To drive a browser, spawn the agent (Agent tool, `subagent_type`): `browser-chromium` (default, `mcp__playwright__*`), `browser-firefox` (only when Firefox is asked for, `mcp__playwright-firefox__*`), `browser-edge` (EPAM and anything Edge-only, `mcp__playwright-edge__*`, defined in `~/work/.claude/agents`). Each starts its MCP server when spawned and stops it when done. Anywhere a skill or note says "the Playwright MCP" or "browser_*", hand that step to the matching agent with the URL, the goal, and what to return; the browser closes when the agent ends (the profile and its SSO cookies stay), so keep a multi-step browser flow inside one agent run. Never re-enable the `playwright` plugin or re-add a browser MCP at user scope.
+- Never ask the user to do anything in the browser. Spawn the browser agent; it launches the browser itself.
 - Never delete `~/.cache/ms-playwright/mcp-chrome-*`: it holds the Okta session data.
 - Browser frozen or erroring: open a new tab and retry there.
 
