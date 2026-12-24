@@ -45,6 +45,7 @@ The qa helper opens the draft file described below in a sibling tmux **pane** (o
    Rules:
    - `# how to use this file` is the first h1. Do NOT stuff a PR-flavored h1 up here (`# PR #14 draft replies — ...` is the wrong shape); the how-to gets the h1 slot.
    - Each instruction below the h1 is its own h2 (`## <instruction>`). One h2 per instruction. Do NOT collapse them into bullets under a single h2 heading, and do NOT keep them as plain-text comment lines (`# - ...`).
+   - A review skill may add `## post as: review <REQUEST_CHANGES|COMMENT>`. Its presence makes the post phase submit all blocks as one review (`post.md`, "Posting as one review"); the operator can edit the event or delete the line.
    - `# Comments` is the second h1. Everything from `# Comments` down to the end of the file lives inside this section: the three metadata lines AND every `---`-delimited block.
    - Under `# Comments` (with a blank line above), three plain-text metadata lines in this exact order: `title:`, `author:`, `pr:`. No `#` prefix — they're not headings.
    - `title:` is the PR / MR title verbatim (from `gh pr view <N> --json title --jq .title` or `glab mr view --output json | jq -r .title`). If it already starts with a ticket id or prefix, leave it as-is.
