@@ -45,6 +45,15 @@ Use the URLs from the brief's "Where to search" table, substituting price and pr
 - For each listing capture the cash price. If only a financed price is shown (Flexicar, OcasionPlus, many dealer ads), mark it and estimate cash (Flexicar about +2,300 EUR, OcasionPlus about +10%, Clicars about +10%) until confirmed.
 
 Site access notes (learned on the first run, 2026-11):
+- JSON sources found 2026-12-21 (faster than the browser):
+  - Coches.net: plain curl with a Chrome UA returns the page's results as JSON in `window.__staticRouterHydrationData` (`loaderData[...].initialResults.items`, 35 cards with cash `price`, `financedPrice`, km, year, seller, warranty, photo); WebFetch sees only about 7 cards. The IP block came after 5 requests 22 to 38 s apart and lasted over an hour, so space requests 90 to 120 s and do coches.net first.
+  - Wallapop: web UI is CloudFront-blocked; use `https://api.wallapop.com/api/v3/search?category_id=100&latitude=40.4168&longitude=-3.7038&distance_in_km=50&max_sale_price=22000&body_type=4X4&engine=electric-hybrid,hybride,hybride_plugin` (next page: `?next_page=<meta.next_page>`). `distance=` only filters page 1. Km, description and "Precio al contado" are in `/api/v3/items/<id>`, seller type in `/api/v3/users/<id>`.
+  - Flexicar: `https://services.flexicar.es/api/v1/vehicles?page=N&size=24&fuels=<hibrido-no-enchufable|hibrido-enchufable|electrico>&bodyTypes=suv-4x4&priceTo=22000`, each car has a real `cashPrice` (the cash/financed gap varies 2,000 to 3,000, so don't estimate).
+  - OcasionPlus: parse the vehicle data embedded in `/coches-segunda-mano/<hibrido|hibrido-enchufable|electrico>?bodywork=TODOTERRENO&page=N`. Cash is `price.withoutFinancing`; `price.cash` is the old struck-through price. Mild hybrids are `motorType: HIBRIDO_SUAVE`. Add 350 transfer/prep.
+  - Autohero: POST `https://www.autohero.com/v1/retail-customer-gateway/graphql/searchAdV9AdsV2` with headers `rq-sender-app: web`, `rq-sender: search-0.0.847` (the `page=` URL param does nothing). Its "Hybrid" filter is mostly mild hybrids.
+  - Toyota Ocasion and Lexus (lexusauto.es/lexus-seminuevos): POST `https://usc-webcomponents.toyota-europe.com/v1/api/usedcars/results/es/es?brand=toyota|lexus` with `sortOrder:"cashAsc"`. The price is financed: Kobe Motor's cash runs about 1,000 above it.
+  - Kobe Motor: WooCommerce Store API `kobemotor.es/wp-json/wc/store/v1/products?per_page=100&page=N`.
+  - Seller names to drop as non-retail/damaged: AutoAccidentados, Damaged Cars, Siniestros, "Peritaciones ... a profesionales". Flag "Subastacar".
 - Autocasion: plain `curl` works when WebFetch fails; sort by cash price with `?direction=asc&sort=price`.
 - Coches.net: bot-blocks after about 5 quick requests; space requests out and prefer WebFetch for page 1 per model.
 - Wallapop: the web UI geolocates by IP; Flexicar cross-posts list the wrong town, read the dealer location from the ad text.
