@@ -328,6 +328,31 @@ setopt HIST_IGNORE_ALL_DUPS # Delete old recorded entry if new entry is a duplic
 setopt HIST_FCNTL_LOCK # Helps prevent corruption when multiple shells write to history
 unsetopt HIST_IGNORE_SPACE
 
+# A crash can leave NUL bytes in the history file, and zsh then ignores typed commands.
+# Strips them before zsh reads the file, and keeps the last 7 daily backups.
+protect_history() (
+	umask 077
+	local backup_dir="$HOME/.cache/zsh/history"
+	local today="$backup_dir/daily-$(date +%Y-%m-%d)"
+	local clean="$HISTFILE.clean.$$"
+	[[ -s "$HISTFILE" ]] || return 0
+	command mkdir -p "$backup_dir" || return 1
+
+	if ! LC_ALL=C tr -d '\0' <"$HISTFILE" | cmp -s - "$HISTFILE"; then
+		command cp "$HISTFILE" "$backup_dir/corrupt-$(date +%Y-%m-%d-%H%M%S)" || return 1
+		LC_ALL=C tr -d '\0' <"$HISTFILE" >|"$clean" && command mv -f "$clean" "$HISTFILE" || return 1
+		echo "zsh history was corrupt and got repaired, original in $backup_dir"
+	fi
+
+	[[ -e "$today" ]] && return 0
+	command cp "$HISTFILE" "$today"
+	# (N) allows no matches, (On) sorts names newest first
+	local backups=("$backup_dir"/daily-*(NOn))
+	((${#backups} > 7)) && command rm -f -- "${backups[@]:7}"
+	return 0
+)
+protect_history
+
 
 if command -v aws_completer &>/dev/null; then
     autoload bashcompinit && bashcompinit
