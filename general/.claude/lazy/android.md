@@ -1,5 +1,13 @@
 # Android development
 
+## Phone not showing up in adb: don't ask me, keep trying
+
+Wireless debugging is already on and stays on: an Automate flow on the phone turns it back on by itself. NEVER ask me to enable it or to "put the phone on Wi-Fi". An empty `adb devices` / `adb mdns services` only means the phone is asleep, since a sleeping phone stops announcing itself for minutes at a time (2026-12-23: missed in 5 quick checks, there the whole time).
+1. Connect straight to its last address, it answers even while asleep: `adb connect "$(cat ~/.cache/my-notifications/phone-address)"`.
+2. Retry `adb mdns services` every 2s for a minute. The port changes after a reboot, so prefer a fresh answer over the saved one.
+3. Ask another machine on the LAN: `avahi-browse -rtp _adb-tls-connect._tcp` prints the phone's IP and port.
+4. Only after all three fail for several minutes, tell me what each one returned.
+
 ## Phone screen lock
 
 - Prefer work that doesn't need the phone's screen: `adb install`, `adb shell run-as <pkg>`, tmux/CLI inside the app all work while it's locked. Only things that open UI (browser, permission dialogs, install prompts) need it unlocked.
@@ -12,7 +20,7 @@
 
 - `input`, `pm grant` and similar need Developer options → "USB debugging (Security settings)" on, which only takes effect after a reboot (`getprop persist.security.adbinput` = 1 isn't enough on its own).
 - adb installs show an "Install via USB" prompt that auto-denies after a few seconds; ticking "Remember my choice" once makes later installs silent.
-- After a reboot, Wireless debugging is off and the fixed `adb tcpip 5555` port is gone: the user re-enables it and gives the new IP:port, then run `adb connect <ip>:<port> && adb tcpip 5555 && adb connect <ip>:5555`.
+- After a reboot, Wireless debugging is off and the fixed `adb tcpip 5555` port is gone: on a phone without the Automate flow the user re-enables it and gives the new IP:port, then run `adb connect <ip>:<port> && adb tcpip 5555 && adb connect <ip>:5555`.
 
 ## Connecting the phone over Wi-Fi (Mac)
 
