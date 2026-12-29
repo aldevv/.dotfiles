@@ -54,7 +54,9 @@ startup() {
   #   v4l2-ctl -d /dev/video4 -c focus_automatic_continuous=0
   # fi
 }
-startup
+# Xsession treats any stderr from this file as an error and blocks login on a dialog before starting the WM.
+# 2>&1 sends app warnings to the journal instead.
+startup 2>&1
 
 
 work() {
@@ -62,7 +64,7 @@ work() {
     "$HOME/.config/.startup_work" &
   fi
 }
-work &
+work 2>&1 &
 
 if [[ $DESKTOP_SESSION = "ubuntu-xorg" ]]; then
   return
@@ -109,7 +111,7 @@ other_wm() {
     xscreensaver --no-splash &>/dev/null &
   fi
 }
-other_wm &
+other_wm 2>&1 &
 
 rclone_mounts() {
   if command -v rclone &>/dev/null || [[ ! -f "$HOME/.config/remotes" ]]; then
@@ -117,7 +119,7 @@ rclone_mounts() {
   fi
   . "$HOME/.config/remotes"
 }
-rclone_mounts &
+rclone_mounts 2>&1 &
 
 status_bar() {
   if [[ $DESKTOP_SESSION != "dwm" ]]; then
@@ -132,7 +134,7 @@ status_bar() {
     dwmstatus-apt &
   fi
 }
-status_bar &
+status_bar 2>&1 &
 
 
 

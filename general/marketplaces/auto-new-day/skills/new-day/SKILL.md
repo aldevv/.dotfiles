@@ -31,6 +31,7 @@ Profile fields:
 - `gh_account` — the `gh` auth account to use (`gh auth switch -u <acct>`), or null for the current one.
 - `ticket_source` — `"github"` for this engine. (`"linear"` is reserved for a domain pack that overrides discovery.)
 - `discovery` — `{ assignee, repos[], issue_states[], pr_states[], max_pr_age_days? }`. `repos` is the list of `OWNER/REPO` (or globs under `working_root`) the sweep scans. `assignee` is usually `@me`. `max_pr_age_days` (optional, 0/absent = no cap) drops teammate-review (`inreview-others`) PRs opened more than that many days ago, UNLESS you engaged with the PR before it crossed that age (see `triage.sh` `pr-too-old`).
+- `discovery.review_repos` (optional): shared libraries to review once per commit even without a PR, plus your open PRs that use them. `[{repo, dependents: [{repo, file, contains}]}]`; a dependent PR counts when `file` at its head contains `contains`. Needs `bucket_skills["head-reviews"]`. See Step 7e.
 - `buckets` — prose classification rules for `inreview` / `inprogress` / `inreview-others` / `ready-to-merge`. The engine reads these as the definition of each bucket.
 - `bucket_skills` — `{ bucket -> slash-command }` naming the worker skill per bucket. The engine never launches a worker directly: each window runs the bucket's flow (`/auto-new-day:<bucket>`), which resolves and invokes this worker (see "Dispatched skills"). Default: `/auto-new-day:impl` for all dispatched buckets. `ready-to-merge` has none by default (plain shell / auto-merge); set `bucket_skills["ready-to-merge"]` to a skill (e.g. `/my-prs`) to instead open ONE claude session running that skill for all approved PRs (skill mode, Step 7d). A value may also be a label-routing map (see "bucket_skills map form" under the Linear backend).
 - `review_chain` — extra skills a review window runs before the main review skill (generic `[]`).
@@ -107,7 +108,7 @@ These catch an honest-but-forgetful child, not an adversarial one (inline `--no-
 
 ## Dispatched skills
 
-Every dispatched window runs its bucket's **flow** skill, `/auto-new-day:<bucket>` (`inreview`, `inprogress`, `inreview-others`, `ready-to-merge`). The flow is the entrypoint; it wraps the worker:
+Every dispatched window runs its bucket's **flow** skill, `/auto-new-day:<bucket>` (`inreview`, `inprogress`, `inreview-others`, `head-reviews`, `ready-to-merge`). The flow is the entrypoint; it wraps the worker:
 
 - **Worker mode** (sweep-dispatched worker windows): the flow resolves the worker from `bucket_skills[<bucket>]` (same profile resolution as above; `--worker <slash>` in its args wins) and invokes it with the remaining args unchanged. It adds nothing that changes the worker's behavior. Shared text: `references/flow-worker.md`.
 - **Review-window mode** (`--body-file` given, `rtm-window.sh` in-review and follow-up windows): the `inreview` / `inprogress` flow holds the window rules (`references/window-rules.md`) plus its own steps. `inreview-others` has only worker mode. `ready-to-merge` sets the wait-for-approval rules, then runs the bucket's skill.
@@ -190,7 +191,7 @@ On the GitHub backend there is no "promote a Todo into In Progress" fallback: a 
 
 ## Step 3. Resolve PR state for each own item
 
-Run this for EVERY open PR linked to the item, not just the newest one: a ticket often has a companion PR in another repo (a config, fixture, or registry PR) whose state matters as much as the main one. A signal on any linked PR makes the item actionable; one worker covers all of them, and the dispatch payload lists every linked PR URL (main as `prUrl`, the rest as `extraPrUrls`).
+Run this for EVERY open PR linked to the item, not just the newest one: a ticket often has a companion PR in another repo (a config, fixture, or registry PR) whose state matters as much as the main one. Each open PR is classified on its own signals and gets its own window. When the item has two or more open PRs, use `<ITEM>-<repo>` as that PR's key everywhere a per-window key goes (`triage.sh --key`, marker, `bootstrap-window.sh --ticket`, payload and body file names, `state.sh set` for its marker and snapshot), so their done files never overwrite each other. Two PRs of one item in the same repo use `<ITEM>-<repo>-<pr>`. An item with one open PR keeps the bare `<ITEM>` key. The payload names the window's PR as `prUrl` and its siblings as `extraPrUrls`, for context only: a worker edits its own PR's branch. The `<ITEM>` entry in `state.json` still lists the full PR set.
 
 **Resolve the PR set live on every sweep, for every own item, then union it with `${SCRIPTS}/linked-prs.sh <ITEM>`.** Never take it from `state.json` `prUrl`/`extraPrUrls`, a prior create.md, or a prior report: a companion PR opened after the last sweep is missing from all of them. `linked-prs.sh` lists your open PRs, across every repo, whose title or branch names the item key, which also catches PRs the ticket source never linked. A PR that either source finds counts. Then run `${SCRIPTS}/pr-union.sh --search "$DATE_DIR/discovery/my-prs.json" --known <urls.json> --state "$STATE_DIR/state.json"` (`<urls.json>` = the ticket-source and `linked-prs.sh` URLs as a JSON array): every known URL the search missed is checked live with `gh pr view`, so search-index lag never reads as "no PR". Use its `.prs`; report `.recovered` and `.unresolved` under `warnings:`, and treat `.closed` as closed or merged. Every PR in the set gets its own row in the Step 6 report, and the full set goes back into `state.json`.
 
@@ -326,6 +327,20 @@ If all three hold, merge with the repo's configured method (e.g. `gh pr merge <u
 
 `rtm-window.sh` args: `--session AUTO-ready-to-merge --window <w> --repo-dir <d> --body-file <f> --status <merged|parked|skill> [--branch <b>] [--merged-by <login>] [--merged-at <iso>] [--skill "<slash>"]`. The body-file is the caller-written ticket id/title/url/summary; the script prepends the banner + status line and opens the pager pane.
 
+## Step 7e. Shared libraries and the PRs that use them → AUTO-head-reviews
+
+Skip when the profile has no `discovery.review_repos`. A library whose code lands straight on its default branch has no PR, so no bucket above ever sees it. The script does the whole step; do not compose any of it by hand:
+
+```bash
+"${SCRIPTS}/head-reviews.sh" dispatch --profile "<profile path>" --date-dir "$DATE_DIR" [--dry-run]
+```
+
+It reads each library's default-branch head and your open PRs that use the library, opens one window per commit not reviewed yet, and appends them to create.md. Its ledger (`$STATE_DIR/head-reviews/<owner>/<repo>/<sha>.json`) makes this once per commit: a finished review is never repeated, and a window that died without a report is retried on a later day, 3 attempts at most. Do not pass the sweep's `--force` to it unless the operator asked to redo these reviews.
+
+This is separate from the PR's `AUTO-inreview` window: that one handles feedback, this one reviews the commit. Exit 3 means one lookup or spawn failed; the other rows still ran, so report it under `warnings:` and go on.
+
+Report every printed row in a `## Shared library reviews` table (`repo | commit | state | window`). `state` is `status` plus `reason`; mark `stuck` and `error` with `⚠️`, and a `reviewed` row with verdict `no` too, naming its report file, because its findings are still open.
+
 ## Step 8. Persist state + archive
 
 `state.json` is schemaVersion 2 (per-item entries under `.items`, teammate PRs under `.reviewedPRs`; `run-sweep.sh` migrated it). Write it per item with `${SCRIPTS}/state.sh` (flock-serialized), never by rewriting the file: `state.sh set <ITEM> '{"lastCheckedAt": "...", "prUrl": "...", "extraPrUrls": [...], "markerPath": "..."}'` for items still active, `state.sh set <pr-url> '{"reviewedAt": "..."}'` for teammate PRs, `state.sh done <ITEM> --outcome left-status` for an item that left active status (archives it to `done/<ITEM>.json`; also `rm -f` its `markerPath`). Top-level `lastSweepAt` is the one whole-file write: `jq '.lastSweepAt = "<iso>"' state.json | ${SCRIPTS}/state-write.sh`. Skipped-on-error items do NOT advance. Skipped entirely in dry-run and date-replay.
@@ -368,6 +383,7 @@ The sweep's own chat output is the report (Step 6) plus the spawn results. No na
 tmux attach -t AUTO-inreview         # every open own PR: worker windows for actionable ones, status windows for the rest
 tmux attach -t AUTO-inprogress
 tmux attach -t AUTO-inreview-others
+tmux attach -t AUTO-head-reviews      # shared libraries and the PRs that use them, once per commit
 tmux attach -t AUTO-ready-to-merge
 tmux attach -t AUTO-followup          # in-progress items already worked by a prior sweep: state + recommended actions
 ```

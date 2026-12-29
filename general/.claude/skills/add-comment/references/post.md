@@ -45,6 +45,18 @@ Loaded from add-comment SKILL.md step 6. Every gate in SKILL.md still applies: n
      -f body="<the approved draft>"
    ```
 
+   **Posting as one review** (the draft file's how-to header has a `## post as: review <EVENT>` line, written by a review skill). Submit every surviving `new-line` block as an inline comment of ONE review instead of posting them one by one. `<EVENT>` is `REQUEST_CHANGES` or `COMMENT`. Don't submit a bodiless review first: `gh pr review --request-changes` refuses an empty body, and the inline comments are the review's content. A surviving `top-level` block becomes the review `body`.
+   ```bash
+   jq -n --arg sha "$(gh api repos/OWNER/REPO/pulls/PULL_NUMBER --jq .head.sha)" --arg event "<EVENT>" \
+     --arg b1 "<block 1 body>" --arg b2 "<block 2 body>" \
+     '{commit_id:$sha, event:$event, comments:[
+        {path:"<path1>", line:<line1>, side:"RIGHT", body:$b1},
+        {path:"<path2>", line:<line2>, side:"RIGHT", body:$b2}]}' > /tmp/review.json
+   AUTO_NEW_DAY_APPROVED=1 gh api repos/OWNER/REPO/pulls/PULL_NUMBER/reviews -X POST --input /tmp/review.json \
+     --jq '.state + " " + .html_url'
+   ```
+   Report the review URL plus each inline comment URL (`gh api repos/OWNER/REPO/pulls/PULL_NUMBER/reviews/<id>/comments --jq '.[].html_url'`). No header line → post blocks individually as below.
+
    ### GitLab (`glab`)
 
    GitLab needs the project ID (numeric or `group%2Fproject` URL-encoded) and the MR IID. Get them from the URL or with `glab mr view --output json`.

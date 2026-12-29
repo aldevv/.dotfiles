@@ -4,6 +4,10 @@ Newest first. One entry per `.claude-plugin/plugin.json` version; the pre-commit
 
 **Rollback:** find the commit that set a version with `git log --oneline -S'"version": "<X>"' -- <plugin>/.claude-plugin/plugin.json`, then `git revert <sha>` (or `git checkout <sha> -- <plugin>/<file>` for one file), bump the version, add an entry here, and reinstall (`claude plugin marketplace update <m> && claude plugin update <p>@<m>`).
 
+## 0.1.72 (2026-12-28)
+- New `head-reviews.sh`, `head-reviews` flow and `new-day` Step 7e: a shared library listed in `discovery.review_repos` is reviewed at its default-branch head even with no PR, and so is each of your open PRs that uses it, each in its own `AUTO-head-reviews` window. A ledger keyed by repo and commit makes it once per commit. A commit counts as reviewed only when its report and checks file exist; a dead window is retried, 3 attempts at most.
+- `new-day` Step 3: an item with several open PRs gets one window per PR, keyed `<ITEM>-<repo>`, instead of one worker for all of them.
+
 ## 0.1.71 (2026-12-18)
 - `new-day`: new "Operator-requested dispatch" section. A hand-requested dispatch first checks the item's blockers and start conditions live, clears what a local window can, and does not spawn while a blocker is open unless the operator says so after seeing the blocker list.
 

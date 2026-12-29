@@ -210,6 +210,8 @@ increment from there.
 - this replaces the default config without `<Setting> no`, and the default is yes. so the user can also log in with their password. if its meant to be keys only, worth adding it. <link> (×1)
 - the restricted groups all get this profile through their roles, so the tag is the only thing keeping it off there. worth a check here too, as a backup for the one in the api? (×1)
 - heads up, `<instance>` has the test group but no `<Tag>` tag, so once this lands this branch would turn it off on it. the other one is tagged so thats fine. (×1)
+- a complete history can still fail the sync here. a first result of 200 rows hits the 100/200/250 guess and gets split. if one half comes back with exactly 100 rows on the same instant, its not the first request anymore, so it errors and tells the admin to raise `<config-key>` when nothing was cut. a half smaller than a result we already saw cant be capped, so could we keep the biggest count seen in the window state and skip guesses at or below it? requiring the cap like <reviewer> suggested would fix it too. <link> (×1)
+- `<userID>` is the user's login (it's what goes into `<SetLogin>`), and it ends up in 16 error strings and log fields in this file (also <line list>). those land in task errors, could we drop it and name the pass or the item id instead? (×1)
 
 ### Top-level PR/MR comments
 
@@ -316,11 +318,20 @@ increment from there.
 ### Confirming a fix
 
 - done, `<method>` is mocked and the domain default is modeled now. (×1)
+- done. (×1)
 
 ### Reply: change made per reviewer
 
 - switched back to the direct `<table>` join you suggested, no `<other_table>` hop now. (×1)
 - went with your chat suggestion (×1)
+
+### Answering a reviewer question with a live result
+
+- doesnt reproduce for <kind> requests. two different <things> on the same <scope>, back to back with older ones still pending, both got an `<id>`. so i took "one at a time" out of the message. no docs bullet, ill put it on the ticket. (×1)
+
+### Agreeing to a follow-up
+
+- agreed, i'll put it on the ticket with the rest of the live results. (×1)
 
 ## Anti-patterns — what NOT to post
 
