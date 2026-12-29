@@ -60,7 +60,7 @@ def check(text, kind=None, failed_runs=False):
         problems.append(f"sections not in format.md: {unknown}; allowed: {list(SECTIONS)}")
     if failed_runs and "Validation" not in found:
         problems.append(
-            "a review or validation run failed on this branch: add `## Validation` (`| Commit | Where | Result |`,"
+            "a review or validation run failed on this branch: add `## Validation` (`| Run | Commit | Where | Result |`,"
             " one row per run, the failed one included)"
         )
     if any("unpushed commit" in l for l in content if l.startswith("Merge")) and "not pushed" not in content[0]:
