@@ -10,6 +10,7 @@ session, else the ticket id in the current git branch, else the branch or folder
 In a dispatched window it also runs check-block.py and sends a failing block back once
 (the second attempt, stop_hook_active, always passes).
 """
+import glob
 import json
 import os
 import re
@@ -32,6 +33,22 @@ def item_slug(cwd):
     return re.sub(r"[^A-Za-z0-9._-]+", "-", branch or os.path.basename(cwd) or "session")
 
 
+def failed_runs(cwd):
+    profile = os.path.expanduser("~/marketplaces/flow/skills/create-work-hooks/scripts/change-profile.py")
+    if not os.path.exists(profile):
+        return False
+    res = subprocess.run([profile, cwd], capture_output=True, text=True)
+    try:
+        branch_dir = os.path.dirname(json.loads(res.stdout)["evidence_dir"])
+    except (ValueError, KeyError):
+        return False
+    for path in glob.glob(os.path.join(branch_dir, "*", "summary.md")):
+        with open(path) as fh:
+            if re.search(r" (review|validate) FAIL ", fh.read()):
+                return True
+    return False
+
+
 def main():
     data = json.load(sys.stdin)
     text = data.get("last_assistant_message") or ""
@@ -50,7 +67,7 @@ def main():
         ["--kind", "review"] if os.environ.get("AUTO_NEW_DAY_WINDOW") else []
     )
     chk = subprocess.run(
-        [sys.executable, "-I", os.path.join(SCRIPTS, "check-block.py"), *kind],
+        [sys.executable, "-I", os.path.join(SCRIPTS, "check-block.py"), *kind, *(["--failed-runs"] if failed_runs(cwd) else [])],
         input=text, capture_output=True, text=True,
     )
     if chk.returncode == 1 and chk.stdout.strip():

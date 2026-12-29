@@ -12,7 +12,7 @@ import argparse
 import re
 import sys
 
-SECTIONS = ("Changes", "Feedback", "Findings", "Prior items", "Calls I made", "Your move")
+SECTIONS = ("Validation", "Changes", "Feedback", "Findings", "Prior items", "Calls I made", "Your move")
 TABLE_SECTIONS = ("Feedback", "Findings", "Prior items")
 TABLE_COLUMNS = ("Sev", "Status", "Evidence")
 TIERS = re.compile(r"\b(live|mock|unit-test|none)\b", re.I)
@@ -30,7 +30,7 @@ def heading(line):
     return m.group(1).strip() if m else None
 
 
-def check(text, kind=None):
+def check(text, kind=None, failed_runs=False):
     lines = text.rstrip().splitlines()
     moves = [i for i, l in enumerate(lines) if l.startswith("## Your move")]
     if not moves:
@@ -58,6 +58,13 @@ def check(text, kind=None):
     unknown = [h for h in found if h not in SECTIONS]
     if unknown:
         problems.append(f"sections not in format.md: {unknown}; allowed: {list(SECTIONS)}")
+    if failed_runs and "Validation" not in found:
+        problems.append(
+            "a review or validation run failed on this branch: add `## Validation` (`| Commit | Where | Result |`,"
+            " one row per run, the failed one included)"
+        )
+    if any("unpushed commit" in l for l in content if l.startswith("Merge")) and "not pushed" not in content[0]:
+        problems.append("the header must say the fix is `not pushed`: the PR does not have these commits")
     if kind == "own-work":
         if "Changes" not in found:
             problems.append("own-work needs `## Changes` (`- no code changes this run` when none)")
@@ -121,10 +128,11 @@ def check(text, kind=None):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--kind", choices=("own-work", "review"))
+    ap.add_argument("--failed-runs", action="store_true")
     ap.add_argument("file", nargs="?")
     args = ap.parse_args()
     text = open(args.file).read() if args.file else sys.stdin.read()
-    problems = check(text, args.kind)
+    problems = check(text, args.kind, args.failed_runs)
     print("\n".join(problems))
     sys.exit(1 if problems else 0)
 

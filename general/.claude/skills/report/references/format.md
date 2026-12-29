@@ -34,6 +34,12 @@ and exit code) or `--file <path>` (screenshot, response body). `/report open` sh
 - Header line (own-work) or verdict line (review), `Checks:` and `Files:`: always. `Files:` names
   the item folder as a full `~` path, once; other lines point into it by relative path
   (`evidence/02-live-sync.log`). Drafts and other files outside it get their full `~` path.
+- `## Validation`: when any review or validation run this work failed, first section after `Files:`.
+  One row per run, oldest first, columns `Commit | Where | Result`. `Where` is `pushed`, `on the PR`
+  or `only on this machine`; a failed row says in plain words what broke, and the fix is the next
+  row's commit. A later PASS never replaces the FAIL: the reader has to see found, fixed, passed.
+  When the last passing commit is not on the PR, the header says so: `PR still has the failing
+  <sha>, fix not pushed`.
 - `## Changes`: own-work only, at least one bullet (`- no code changes this run` when none).
 - `## Feedback`: own-work, only when the run handled PR comments. One row per comment.
 - `## Findings`: review only (`## Findings: none` when empty). `## Prior items`: re-reviews only.
