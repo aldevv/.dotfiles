@@ -74,6 +74,9 @@ what the thing is, in a few words, where it is used.
   1 low (resolving not required)`, counted from the severity word in each thread's first comment
   (`blocker`, `high`/`major`, `medium`, `low`/`minor`/`nit`/`suggestion`; none found: `N unrated`).
   So the line says which open threads matter without opening the PR.
+  A draft PR leads the line with `**DRAFT**` and the command that removes it. The header then also
+  says `draft PR`, and `## Your move` has an item `Remove the draft: <that command>`, with what must
+  happen first, if anything.
 
 ## Tables
 

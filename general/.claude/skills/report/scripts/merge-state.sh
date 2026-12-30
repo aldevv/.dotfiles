@@ -104,11 +104,12 @@ if [ "$open_threads" -gt 0 ]; then
 fi
 # Threads gate the merge only when the repo requires them resolved; otherwise they are information.
 [ "$threads_required" = yes ] && [ -n "$th" ] && reasons+=("$th (resolution required)")
-[ "$(jq -r .isDraft <<<"$view")" = true ] && reasons+=("draft")
+draft=""
+[ "$(jq -r .isDraft <<<"$view")" = true ] && draft="**DRAFT**, remove it with \`gh pr ready $num -R $slug\`"
 [ -z "$approved" ] && [ "$(jq -r .reviewDecision <<<"$view")" != APPROVED ] && reasons+=("no approval")
 # GitHub says blocked for a reason none of the checks above names (a required team review, a ruleset).
 ms=$(jq -r .mergeStateStatus <<<"$view")
-if [ ${#reasons[@]} -eq 0 ]; then
+if [ ${#reasons[@]} -eq 0 ] && [ -z "$draft" ]; then
 	case "$ms" in
 	BLOCKED) reasons+=("blocked by branch rules (GitHub mergeStateStatus BLOCKED)") ;;
 	BEHIND) reasons+=("branch is behind its base") ;;
@@ -130,10 +131,12 @@ if [ "$threads_required" != yes ] && [ -n "$th" ]; then
 	extra=" · $th"
 	[ "$threads_required" = unknown ] && extra="$extra (could not read the repo's thread rule)" || extra="$extra (resolving not required)"
 fi
-if [ ${#reasons[@]} -eq 0 ]; then
+if [ ${#reasons[@]} -eq 0 ] && [ -n "$draft" ]; then
+	echo "$label ⛔ $draft · $appr$extra"
+elif [ ${#reasons[@]} -eq 0 ]; then
 	echo "$label ✅ ready · $appr$extra"
 else
-	echo "$label ⛔ blocked, $(
+	echo "$label ⛔ ${draft:+$draft · }blocked, $(
 		IFS=,
 		echo "${reasons[*]}" | sed 's/,/, /g'
 	) · $appr$extra"
