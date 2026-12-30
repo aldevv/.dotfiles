@@ -1,0 +1,4 @@
+# Used when ~/work/.gitconfig is missing: an invalid name makes git refuse to commit or tag.
+[user]
+	name = "<>"
+	email = none

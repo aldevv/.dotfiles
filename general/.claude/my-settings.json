@@ -185,6 +185,16 @@
           }
         ]
       }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/permission-request.sh"
+          }
+        ]
+      }
     ]
   },
   "idleCompaction": false,

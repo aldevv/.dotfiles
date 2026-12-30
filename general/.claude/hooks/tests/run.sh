@@ -95,6 +95,39 @@ pre_pr deny "push and create in one command" s3 'git push && gh pr create --fill
 pre_pr silent "unattended window is never blocked" s4 'gh pr create --title x' AUTO_NEW_DAY_DATE_DIR=/tmp/d
 pre_pr silent "quoted text" s5 'echo "run gh pr create after git push"'
 
+# PermissionRequest answers in a different shape. A stub notify.sh keeps the desktop quiet.
+permission_decision() {
+  local mode=$1 tool=$2 cmd=$3 stub_home=$XDG_STATE_HOME/home
+  mkdir -p "$stub_home/.claude/hooks"
+  printf '#!/bin/sh\necho notified\n' >"$stub_home/.claude/hooks/notify.sh"
+  chmod +x "$stub_home/.claude/hooks/notify.sh"
+  jq -c -n --arg m "$mode" --arg t "$tool" --arg c "$cmd" \
+    '{hook_event_name: "PermissionRequest", permission_mode: $m, tool_name: $t, tool_input: {command: $c}}' |
+    HOME=$stub_home "$HOOKS/permission-request.sh" |
+    sed 's/.*"behavior":"allow".*/allow/'
+}
+
+check_permission() {
+  local expect=$1 name=$2 got
+  got=$(permission_decision "$3" "$4" "$5")
+  if [[ "$got" == "$expect" ]]; then
+    printf 'ok    %-22s %s\n' permission-request.sh "$name"
+  else
+    printf 'FAIL  %-22s %s (want %s, got %s)\n' permission-request.sh "$name" "$expect" "$got"
+    fails=$((fails + 1))
+  fi
+}
+
+B=bypassPermissions
+check_permission allow "zsh split loop" "$B" Bash 'for f in ${(f)Q}; do echo "$f"; done'
+check_permission allow "rm only inside a word" "$B" Bash 'echo confirm format'
+check_permission notified "rm of home" "$B" Bash 'rm -rf ~'
+check_permission notified "rm by full path" "$B" Bash '/bin/rm -rf "$D"/*'
+check_permission notified "rm on a later line" "$B" Bash $'echo hi\nfor f in ${(f)Q}; do rm "$f"; done'
+check_permission notified "find -delete" "$B" Bash 'find . -delete'
+check_permission notified "default mode" default Bash 'echo hi'
+check_permission notified "non-bash tool" "$B" ExitPlanMode ''
+
 check error "$S" "malformed input exits non-zero (onFailure: block)" "not json"
 
 echo

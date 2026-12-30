@@ -132,7 +132,7 @@ esac
 # Skip inside auto-new-day dispatched tmux sessions. The skills those
 # sessions dispatch already run `/report` themselves before returning control, so re-opening
 # Hunk on `gh pr create` / `glab mr create` is redundant.
-case "$(tmux display-message -p '#{session_name}' 2>/dev/null || true)" in
+case "$(tmux display-message ${TMUX_PANE:+-t "$TMUX_PANE"} -p '#{session_name}' 2>/dev/null || true)" in
   AUTO-inreview|AUTO-inprogress|AUTO-inreview-others) exit 0 ;;
 esac
 
@@ -150,7 +150,7 @@ repo_name="$(basename "$repo_root")"
 branch_name="$(cd "$repo_root" && git rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
 [[ -n "$repo_name" && -n "$branch_name" ]] || exit 0
 window_name="hunk-${repo_name}:${branch_name}"
-session_name="$(tmux display-message -p '#{session_name}' 2>/dev/null || true)"
+session_name="$(tmux display-message ${TMUX_PANE:+-t "$TMUX_PANE"} -p '#{session_name}' 2>/dev/null || true)"
 [[ -n "$session_name" ]] || exit 0
 
 state_root="${XDG_RUNTIME_DIR:-/tmp}/report-state"
@@ -190,8 +190,8 @@ fi
 #      for this repo (works for both the new-window and split-pane paths).
 #   2. Named window match — covers the brief startup gap before the hunk
 #      session registers (~1s).
-# Layout: always split right in the session's current window — never a new
-# window, regardless of how many panes the current window already has.
+# Layout: always split right of the pane that is pushing, never a new window.
+# Targeting the session would split whatever window the user is looking at.
 already_open=0
 if hunk session list 2>/dev/null | grep -qF "$repo_root"; then
   already_open=1
@@ -200,7 +200,7 @@ elif tmux list-windows -t "$session_name" -F '#{window_name}' 2>/dev/null \
   already_open=1
 fi
 if (( ! already_open )); then
-  tmux split-window -h -t "$session_name" -c "$repo_root" \
+  tmux split-window -h -t "${TMUX_PANE:-$session_name}" -c "$repo_root" \
     "hunk diff '$range'" 2>/dev/null || true
 fi
 
