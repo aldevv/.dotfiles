@@ -71,6 +71,30 @@ V=vendor-guard.sh
 check deny "$V" "edit under vendor/" "$(edit_input /repo/vendor/github.com/x/y.go)"
 check allow "$V" "edit normal file" "$(edit_input /repo/internal/x.go)"
 
+# pre-pr.sh: the reminder must land before the PR exists, never with the create's result.
+pre_pr() {
+  local want=$1 name=$2 session=$3 cmd=$4 got
+  shift 4
+  got=$(jq -c -n --arg c "$cmd" --arg s "$session" '{tool_name: "Bash", session_id: $s, tool_input: {command: $c}}' \
+    | env -u TMUX_PANE -u AUTO_NEW_DAY_DATE_DIR HOME="$XDG_STATE_HOME/home" XDG_RUNTIME_DIR="$XDG_STATE_HOME" "$@" "$HOOKS/pre-pr.sh" \
+    | jq -r '.hookSpecificOutput | .permissionDecision // (if .additionalContext then "remind" else empty end)')
+  if [[ "${got:-silent}" == "$want" ]]; then
+    printf 'ok    %-22s %s\n' pre-pr.sh "$name"
+  else
+    printf 'FAIL  %-22s %s (want %s, got %s)\n' pre-pr.sh "$name" "$want" "${got:-silent}"
+    fails=$((fails + 1))
+  fi
+}
+mkdir -p "$XDG_STATE_HOME/home/.claude/skills/pre-pr"
+pre_pr remind "push reminds" s1 'cd repo && git push origin HEAD:x'
+pre_pr silent "create after the push reminder" s1 'gh pr create --title x'
+pre_pr silent "second push" s1 'git push'
+pre_pr deny "create with no reminder stops" s2 'cd repo && gh pr create --title x'
+pre_pr silent "retry goes through" s2 'cd repo && gh pr create --title x'
+pre_pr deny "push and create in one command" s3 'git push && gh pr create --fill'
+pre_pr silent "unattended window is never blocked" s4 'gh pr create --title x' AUTO_NEW_DAY_DATE_DIR=/tmp/d
+pre_pr silent "quoted text" s5 'echo "run gh pr create after git push"'
+
 check error "$S" "malformed input exits non-zero (onFailure: block)" "not json"
 
 echo

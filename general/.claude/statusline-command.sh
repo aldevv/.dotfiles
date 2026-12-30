@@ -10,6 +10,19 @@ week_pct=$(echo "$input" | jq -r '.rate_limits.seven_day.used_percentage // empt
 week_resets_at=$(echo "$input" | jq -r '.rate_limits.seven_day.resets_at // empty')
 session_short=$(echo "$input" | jq -r '.session_id // empty' | cut -c1-8)
 
+# A push by URL or from another machine leaves origin/<branch> stale here, which shows a false "unpushed" arrow.
+refresh_upstream() {
+  local remote ref stamp
+  remote=$(git -C "$cwd" config "branch.$branch.remote") || return
+  ref=$(git -C "$cwd" config "branch.$branch.merge") || return
+  stamp=$(git -C "$cwd" rev-parse --absolute-git-dir)/statusline-fetch
+  [ -n "$(find "$stamp" -mmin -1 2>/dev/null)" ] && return
+  touch "$stamp" || return
+  GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -o BatchMode=yes -o ConnectTimeout=5" \
+    git -C "$cwd" -c gc.auto=0 -c maintenance.auto=false fetch --quiet --no-tags --no-write-fetch-head \
+    --recurse-submodules=no "$remote" "$ref" </dev/null &>/dev/null &
+}
+
 # Get git info (skip optional locks to avoid blocking)
 git_info=""
 if git -C "$cwd" --no-optional-locks rev-parse --git-dir &>/dev/null; then
@@ -29,6 +42,7 @@ if git -C "$cwd" --no-optional-locks rev-parse --git-dir &>/dev/null; then
       if [ -n "$counts" ]; then
         behind=${counts%%$'\t'*}
         ahead=${counts##*$'\t'}
+        [ "${ahead:-0}" -gt 0 ] && refresh_upstream
         if [ "${ahead:-0}" -gt 0 ] && [ "${behind:-0}" -gt 0 ]; then
           sync_seg="${red}⇅"
         elif [ "${ahead:-0}" -gt 0 ]; then
